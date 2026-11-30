@@ -135,6 +135,16 @@ a{color:inherit;text-decoration:none}
 @keyframes barra{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
 .cursor{display:inline-block;width:7px;height:15px;margin-left:3px;vertical-align:-2px;background:var(--menta);animation:pisca 1s steps(2,start) infinite}
 
+/* cases de sucesso: sistemas em uso, com apresentação em PDF */
+.cases{display:flex;flex-direction:column;gap:10px}
+.case{display:grid;grid-template-columns:52px 1fr;gap:14px;align-items:start;padding:16px}
+.case .ic{display:grid;place-items:center;width:52px;height:52px;border-radius:14px;background:rgba(31,190,140,.12);border:1px solid rgba(31,190,140,.3);color:var(--menta)}
+.case .ctit{font-size:19px}
+.case .ctx{font-size:13.5px;margin-top:4px}
+.case .uso{font:700 10.5px/1 "Space Grotesk",sans-serif;letter-spacing:.16em;text-transform:uppercase;color:var(--menta);margin-bottom:6px}
+.case .ir{font-size:13.5px;margin-top:10px}
+.case .ir i{width:30px;height:30px}
+
 /* chamada final */
 .final{margin-top:12px;border-radius:24px;padding:24px 20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px;
   background:linear-gradient(160deg,rgba(31,190,140,.16),rgba(31,190,140,.04) 60%),var(--fundo2);border:1px solid rgba(31,190,140,.35)}
@@ -239,7 +249,38 @@ a{color:inherit;text-decoration:none}
     </div>
   </a>
 
-  <section class="final ent" style="--i:14">
+  <p class="sec ent" style="--i:14" data-n="06">Cases de sucesso</p>
+  <div class="cases">
+    <a class="card case ent" style="--i:15" href="/cases/canal-de-denuncia-8on.pdf" target="_blank" rel="noopener">
+      <span class="ic" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 8v5M12 16.5v.01"/></svg></span>
+      <div>
+        <p class="uso">Em uso na AV Redentor</p>
+        <h2 class="ctit">Canal de <em>Denúncia</em></h2>
+        <p class="ctx">Denúncia anônima ou identificada, protocolo para acompanhar e painel para o comitê apurar cada caso. Atende a Lei 14.457/2022.</p>
+        <span class="ir">Ver apresentação (PDF) <i>→</i></span>
+      </div>
+    </a>
+    <a class="card case ent" style="--i:16" href="/cases/sgi-8on.pdf" target="_blank" rel="noopener">
+      <span class="ic" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M7 3h7l5 5v13H7z"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M14 3v5h5M10 14l2 2 4-4"/></svg></span>
+      <div>
+        <p class="uso">Em uso na AV Redentor</p>
+        <h2 class="ctit">SGI · <em>Gestão Integrada</em></h2>
+        <p class="ctx">Documentos, não conformidades, indicadores, auditorias, calibração, riscos e fornecedores num lugar só. ISO 9001, 14001, 45001 e 39001.</p>
+        <span class="ir">Ver apresentação (PDF) <i>→</i></span>
+      </div>
+    </a>
+    <a class="card case ent" style="--i:17" href="/cases/cipa-digital-8on.pdf" target="_blank" rel="noopener">
+      <span class="ic" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M4 11h16v9H4zM8 11V5h8v6"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="m10 8 1.5 1.5L14 7"/></svg></span>
+      <div>
+        <p class="uso">Em uso na AV Redentor</p>
+        <h2 class="ctit">CIPA <em>100% online</em></h2>
+        <p class="ctx">Inscrição e eleição pelo celular com voto secreto, check-in da SIPAT por QR Code, sorteio de brindes no telão e concurso de paródias.</p>
+        <span class="ir">Ver apresentação (PDF) <i>→</i></span>
+      </div>
+    </a>
+  </div>
+
+  <section class="final ent" style="--i:18">
     <p class="rot">Sob encomenda</p>
     <h2 class="ctit">Você é empresa e quer algo <em>personalizado?</em></h2>
     <p class="ctx">Brindes com a sua logo, peças exclusivas, displays e projetos sob medida. Também fazemos sob encomenda.</p>
