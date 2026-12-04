@@ -1173,3 +1173,16 @@ details.mais .menu a:hover{background:var(--sunken)}
   .card{padding:16px}
 }
 @media (prefers-reduced-motion:reduce){.tabbar button,nav.tabs button,.btn,.chip{transition:none}}
+
+/* Dados para os Correios (resumo do pedido) */
+.pres-cor{border:1px solid var(--line);border-radius:10px;font-size:14px}
+.pres-cor>summary{cursor:pointer;padding:10px 12px;font-weight:600}
+.cor-corpo{display:flex;flex-direction:column;gap:14px;padding:0 12px 12px}
+.cor-g h4{margin:0 0 6px;font-size:13px;font-weight:600;color:var(--muted)}
+.cor-l{display:grid;grid-template-columns:120px 1fr auto;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid var(--line)}
+.cor-l span{color:var(--muted);font-size:13px}
+.cor-l b{font-weight:500;overflow-wrap:anywhere}
+.cor-it{padding:4px 0 6px}.cor-it small{color:var(--muted)}
+.cor-tot{margin-top:6px}
+.cor-ras{display:flex;gap:8px}.cor-ras input{flex:1;min-width:0}
+@media (max-width:480px){.cor-l{grid-template-columns:1fr auto}.cor-l span{grid-column:1/-1}}

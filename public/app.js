@@ -950,6 +950,32 @@ function entregaTxt(p){ const e=p.entrega; if(!e) return "";
   if(e.tipo==="retirada") return "Retirar pessoalmente";
   return `Entrega: ${e.rua}, ${e.numero}${e.complemento?" ("+e.complemento+")":""} – ${e.bairro?e.bairro+", ":""}${e.cidade}/${e.uf} · CEP ${String(e.cep).replace(/(\d{5})(\d{3})/,"$1-$2")}` }
 const freteTxt=p=>{ const e=p.entrega; if(!e||e.tipo!=="entrega") return ""; return (e.km!=null?String(e.km).replace(".",",")+" km · ":"")+(e.combinar?"frete a combinar":e.gratis?"frete grátis":"frete "+brl(num(e.valor))) };
+// Cartão "Dados para os Correios": o app dos Correios não tem API sem contrato, então o painel junta
+// o que a pré-postagem e a declaração de conteúdo pedem, na ordem do app, com botão de copiar.
+function correiosDados(p){
+  const itens=(p.itens||[]).filter(i=>String(i.descricao||"").trim()&&num(i.quantidade)>0);
+  let peso=0, semPeso=0, caixa=null, unid=0;
+  for(const i of itens){ const q=num(i.quantidade), pr=produtos.find(x=>x.id===i.produto_id); unid+=q;
+    const g=pr?(num(pr.pesoEmb)||pesoSugerido(pr)):0; if(g>0) peso+=g*q; else semPeso++;
+    if(pr&&num(pr.embC)&&num(pr.embL)&&num(pr.embA)){ const v=num(pr.embC)*num(pr.embL)*num(pr.embA); if(!caixa||v>caixa.v) caixa={c:num(pr.embC),l:num(pr.embL),a:num(pr.embA),v} } }
+  const decl=itens.map(i=>({desc:String(i.descricao).trim().slice(0,60),q:num(i.quantidade),v:Math.round(num(i.quantidade)*num(i.preco_unit)*100)/100}));
+  return {peso:Math.round(peso),semPeso,caixa,varias:unid>1,decl,total:decl.reduce((s,d)=>s+d.v,0)};
+}
+function correiosBox(p){
+  const c=correiosDados(p), e=p.entrega?.tipo==="entrega"?p.entrega:null, v2=x=>Number(x).toFixed(2).replace(".",",");
+  const cp=(rot,val)=>val===""||val==null?"":`<div class="cor-l"><span>${rot}</span><b>${esc(val)}</b><button type="button" class="btn sm ghost" data-ra="copia" data-v="${esc(val)}">Copiar</button></div>`;
+  const cep=e?String(e.cep||"").replace(/\D/g,""):"";
+  return `<details class="pres-cor"><summary>📦 Dados para os Correios</summary><div class="cor-corpo">
+    <div class="cor-g"><h4>1 · Destinatário</h4>${e?cp("Nome",p.cliente)+cp("CEP",cep)+cp("Número",e.numero)+cp("Complemento",e.complemento||"")+cp("Rua",e.rua)+cp("Bairro",e.bairro||"")+cp("Cidade/UF",`${e.cidade}/${e.uf}`):cp("Nome",p.cliente)+`<p class="pcat">Este pedido não tem endereço salvo: digite o endereço do cliente direto no app.</p>`}
+      ${String(p.whatsapp||"").replace(/\D/g,"")?cp("Celular",String(p.whatsapp).replace(/\D/g,"").replace(/^55(?=\d{10,11}$)/,"")):""}</div>
+    <div class="cor-g"><h4>2 · Pacote</h4>${c.peso?cp("Peso (g)",String(c.peso)):`<p class="pcat">Sem peso nos produtos: pese a caixa.</p>`}
+      ${c.caixa?cp("Comprimento (cm)",String(c.caixa.c))+cp("Largura (cm)",String(c.caixa.l))+cp("Altura (cm)",String(c.caixa.a)):`<p class="pcat">Sem medidas de embalagem nos produtos: meça a caixa.</p>`}
+      ${c.semPeso||c.varias?`<p class="pcat">${c.semPeso?"Algum item está sem peso no cadastro. ":""}${c.varias?"Mais de uma peça: o peso soma todas e a caixa é a maior delas. ":""}Confira na balança antes de postar.</p>`:""}</div>
+    <div class="cor-g"><h4>3 · Declaração de conteúdo</h4>${c.decl.map((d,n)=>`<div class="cor-it"><small>Item ${n+1}</small>${cp("Conteúdo",d.desc)}${cp("Quantidade",String(d.q))}${cp("Valor (R$)",v2(d.v))}</div>`).join("")}
+      <div class="cor-tot">Valor total declarado: <b>${brl(c.total)}</b></div></div>
+    <div class="cor-g edit-only"><h4>4 · Depois de postar</h4><div class="cor-ras"><input id="cor-ras" maxlength="40" placeholder="Código de rastreio (ex.: AB123456789BR)" value="${esc(p.rastreio||"")}"><button type="button" class="btn sm primary" data-ra="rastreio">Salvar rastreio</button></div><p class="pcat">O cliente vê o rastreio no link do pedido.</p></div>
+  </div></details>`;
+}
 function abreResumo(p,criado){
   let dlg=$("#pedResumo");
   if(!dlg){
@@ -960,6 +986,9 @@ function abreResumo(p,criado){
       const q=pedidos.find(x=>x.id===dlg.dataset.pid); if(!q) return dlg.close();
       const a=b.dataset.ra;
       if(a==="fechar") return dlg.close();
+      if(a==="copia"){ try{ await navigator.clipboard.writeText(b.dataset.v); b.textContent="Copiado ✓"; setTimeout(()=>b.textContent="Copiar",1500) }catch(e){ toast(b.dataset.v) } return }
+      if(a==="rastreio"){ const r=$("#cor-ras").value.toUpperCase().replace(/[^A-Z0-9-]/g,"");
+        try{ const s=await api("PUT","/api/pedidos/"+encodeURIComponent(q.id),{...clone(q),rastreio:r}); const i=pedidos.findIndex(x=>x.id===s.id); if(i>=0) pedidos[i]=s; renderPedidos(); toast(r?"Rastreio salvo":"Rastreio apagado") }catch(err){ toast(err.message) } return }
       if(a==="passo"&&proximoPasso(q)?.[1]==="entrada"&&b.dataset.ok!=="1"){ // dinheiro: pede o segundo clique
         b.dataset.ok="1"; b.classList.add("primary"); b.textContent=`Confirmar ${brl(Math.max(0,entradaPed(q)-num(q.sinal)))} recebidos?`; return }
       if(a==="link") return linkDe(q).then(async l=>{ if(!l) return toast("Não deu para gerar o link."); try{await navigator.clipboard.writeText(l);toast("Link do cliente copiado")}catch(e){toast(l)} });
@@ -992,6 +1021,7 @@ function abreResumo(p,criado){
       ${a&&!fim?`<div class="pcat">Arte ${VV(a.v)}: ${a.status==="aprovada"?"aprovada pelo cliente":a.status==="ajuste"?"cliente pediu ajuste":"com o cliente"}</div>`:""}
       ${p.entrega?`<div class="pres-ent ${p.entrega.combinar?"warn":""}"><b>${p.entrega.tipo==="retirada"?"🏬":"🚚"} ${esc(entregaTxt(p))}</b>${freteTxt(p)?`<span>${esc(freteTxt(p))}${p.entrega.combinar?" · combine com o cliente e coloque o valor em Editar pedido":""}</span>`:""}</div>`:""}
       ${p.obs?`<div class="pres-obs">${esc(p.obs)}</div>`:""}
+      ${!fim&&p.entrega?.tipo!=="retirada"?correiosBox(p):""}
     </div>
     <div class="pres-acoes">
       ${px&&!fim?`<button class="btn ${px[2]?"primary":""} edit-only" data-ra="passo">${px[0]}</button>`:""}
