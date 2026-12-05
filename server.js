@@ -2556,6 +2556,9 @@ app.get("/pedido/:token", limitePublico, (req, res) => {
 require("./paginas")({ app, db, exigeLogin, exigeEdicao, rateLimit, QRCode, FOTOS_DIR, FOTO_RE, pixPayload, origemUrl, path, lojaConfig,
   produtosPublicos, linkProduto: (...a) => linkProduto(...a) });
 
+// ---------- sistemas vendidos pela 8ON (Urna CIPA e Canal de Denúncia): liberar clientes (módulo separado: sistemas.js) ----------
+require("./sistemas")({ app, db, exigeLogin, exigeAdmin });
+
 // catálogo na raiz do site; o endereço antigo /catalogo continua funcionando (redireciona com o ?p= / ?cupom=)
 app.get("/catalogo", (req, res) => { const q = req.originalUrl.indexOf("?"); res.redirect(301, "/" + (q >= 0 ? req.originalUrl.slice(q) : "")); });
 // painel (login) em /admin
