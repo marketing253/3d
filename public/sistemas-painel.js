@@ -38,7 +38,8 @@
     if (!quieto && !dados[s]) box.innerHTML = '<div class="empty">Carregando…</div>';
     try { dados[s] = await P().api("GET", "/api/sis/" + s); }
     catch (e) { box.innerHTML = `<div class="warnbox">${esc(e.message)}</div>`; return; }
-    if (aberto === "sis-" + s && !editando) render(s);   // não apaga um cadastro aberto
+    const naTela = aberto === "sis-" + s || !box.closest("section")?.hidden;
+    if (naTela && editando?.s !== s) render(s);   // não apaga um cadastro aberto deste sistema
   }
 
   function render(s) {
