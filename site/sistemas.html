@@ -204,6 +204,7 @@ footer a{text-decoration:none}footer a:hover{color:#fff}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 </style>
+<link rel="stylesheet" href="css/menu.css?v=202612061811">
 </head>
 <body>
 <a class="skip" href="#urna">Pular para o conteúdo</a>
@@ -211,15 +212,32 @@ footer a{text-decoration:none}footer a:hover{color:#fff}
 <header class="topbar">
   <div class="wrap">
     <a class="brand" href="./" aria-label="8ON, voltar para o site"><span class="logo8-img"></span><small>Sistemas para empresas</small></a>
-    <nav class="nav" id="nav">
-      <a href="#urna">Urna CIPA</a>
-      <a href="#canal">Canal de Denúncia</a>
-      <a href="#como-contratar">Como contratar</a>
-      <a href="#duvidas">Dúvidas</a>
-      <a href="./">Sites</a>
-      <a class="btn btn-main btn-sm wa" href="#" data-msg="Olá! Quero conhecer os sistemas da 8ON (Urna CIPA e Canal de Denúncia).">Falar no WhatsApp</a>
+    <nav class="mnav" id="mnav" aria-label="Menu principal">
+      <ul class="mnav-list">
+        <li class="mnav-item tem-sub">
+          <button class="mnav-top" type="button" aria-expanded="false" aria-controls="sub-sites">Sites <svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 4.5l3 3 3-3"/></svg></button>
+          <div class="mnav-drop" id="sub-sites">
+            <a href="./#servicos"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><b>Serviços</b><small>Sites, lojas virtuais e presença no Google</small></a>
+            <a href="./#como-funciona"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M4 12h16M4 18h7"/><circle cx="18" cy="6" r="2"/><circle cx="15" cy="18" r="2"/></svg></span><b>Como funciona</b><small>Do primeiro contato ao site no ar</small></a>
+            <a href="./#portfolio"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg></span><b>Portfólio</b><small>Empresas que já estão ON</small></a>
+            <a href="./#planos"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg></span><b>Planos</b><small>Um plano para cada momento</small></a>
+          </div>
+        </li>
+        <li class="mnav-item tem-sub">
+          <button class="mnav-top" type="button" aria-expanded="false" aria-controls="sub-sistemas">Sistemas <svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 4.5l3 3 3-3"/></svg></button>
+          <div class="mnav-drop" id="sub-sistemas">
+            <a href="#urna"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="9" width="16" height="11" rx="2"/><path d="M8 9V4h8v5M9 14.5l2 2 4-4"/></svg></span><b>Urna CIPA</b><small>Eleição da CIPA pelo celular, com apuração na hora</small></a>
+            <a href="#canal"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/><path d="M9.5 12l2 2 3.5-3.5"/></svg></span><b>Canal de Denúncia</b><small>Denúncia sigilosa, como pede a Lei 14.457</small></a>
+            <a href="#marca"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 000 18M3.5 9h17M3.5 15h17"/></svg></span><b>Com a cara da sua empresa</b><small>Nome, logo e cores da empresa</small></a>
+            <a href="#como-contratar"><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4L19 6"/><path d="M3 20h18"/></svg></span><b>Como contratar</b><small>Liberado no mesmo dia, sem instalar nada</small></a>
+          </div>
+        </li>
+        <li class="mnav-item"><a class="mnav-link" href="#duvidas">Dúvidas</a></li>
+        <li class="mnav-item"><a class="mnav-link" href="./#sobre">A 8ON</a></li>
+      </ul>
+      <a class="mnav-cta wa-link wa" href="https://wa.me/5541987440009" data-msg="Olá! Quero conhecer os sistemas da 8ON (Urna CIPA e Canal de Denúncia)."><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm0 18.2a8.2 8.2 0 01-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1112 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 01-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 00-.7.3 3 3 0 00-.9 2.2 5.2 5.2 0 001.1 2.7 11.8 11.8 0 004.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 001.8-1.2 2.2 2.2 0 00.1-1.3c0-.1-.2-.2-.5-.3z"/></svg>Falar no WhatsApp</a>
     </nav>
-    <button class="menu-btn" aria-label="Abrir menu" aria-expanded="false" aria-controls="nav"><span></span><span></span><span></span></button>
+    <button class="mnav-btn" type="button" aria-label="Abrir menu" aria-expanded="false" aria-controls="mnav"><span></span><span></span><span></span></button>
   </div>
 </header>
 
@@ -435,6 +453,7 @@ footer a{text-decoration:none}footer a:hover{color:#fff}
 {"@type":"Question","name":"O voto é mesmo secreto?","acceptedAnswer":{"@type":"Answer","text":"Sim. A urna registra que o colaborador votou, mas ninguém vê em quem cada pessoa votou."}},
 {"@type":"Question","name":"Os dados da minha empresa ficam separados?","acceptedAnswer":{"@type":"Answer","text":"Sim. Cada empresa tem o seu próprio banco de dados."}}]}
 </script>
-<script src="js/sistemas.js" defer></script>
+<script src="js/sistemas.js?v=202612061811" defer></script>
+<script src="js/menu.js?v=202612061811" defer></script>
 </body>
 </html>
