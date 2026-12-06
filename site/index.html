@@ -27,7 +27,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="css/home.css?v=20261206223500">
+<link rel="stylesheet" href="css/home.css?v=20261206232500">
 <link rel="stylesheet" href="css/menu.css?v=20261206181820">
 </head>
 <body>
@@ -260,17 +260,48 @@
 <!-- sistemas -->
 <section class="sistemas" aria-labelledby="sis-titulo">
   <div class="wrap">
-    <div class="faixa-sis">
-      <div>
-        <p class="rotulo">Sistemas para empresas</p>
-        <h2 id="sis-titulo">Também temos sistemas prontos para usar</h2>
-        <p>Com o nome, a logo e as cores da sua empresa. Liberados no mesmo dia, sem instalar nada.</p>
-        <a class="btn btn-on" href="sistemas.html">Conhecer os sistemas</a>
+    <div class="sis-vitrine">
+      <div class="sis-topo">
+        <div>
+          <p class="rotulo">Sistemas para empresas</p>
+          <h2 id="sis-titulo">Também temos sistemas prontos para usar</h2>
+        </div>
+        <p>Com o nome, a logo e as cores da sua empresa. Liberados no mesmo dia, sem instalar nada. Estas são telas reais dos sistemas.</p>
       </div>
-      <div class="sis-itens">
-        <a href="sistemas.html#urna"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="9" width="16" height="11" rx="2"/><path d="M8 9V4h8v5M9 14.5l2 2 4-4"/></svg></span><span><b>Urna CIPA</b><small>Eleição da CIPA pelo celular, com apuração na hora.</small></span><span class="seta" aria-hidden="true">→</span></a>
-        <a href="sistemas.html#canal"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z"/><path d="M9.5 12l2 2 3.5-3.5"/></svg></span><span><b>Canal de Denúncia</b><small>Denúncia sigilosa, como pede a Lei 14.457/2022.</small></span><span class="seta" aria-hidden="true">→</span></a>
-      </div>
+      <article class="sis-card cipa">
+        <div class="sis-tela" aria-hidden="true">
+          <div class="sis-pc"><div class="barra"><i></i><i></i><i></i><span>urna CIPA · painel</span></div><div class="sis-slides"><img src="img/sis-cipa-1.jpg" alt="" width="1440" height="900" loading="lazy"><img src="img/sis-cipa-2.jpg" alt="" width="1440" height="900" loading="lazy"></div></div>
+          <div class="sis-cel"><img src="img/sis-cipa-cel.jpg" alt="" width="469" height="1015" loading="lazy"></div>
+          <span class="sis-selo"><i></i>Apuração na hora</span>
+        </div>
+        <div class="sis-txt">
+          <p class="sis-tag">Urna CIPA</p>
+          <h3>A eleição da CIPA pelo celular, do voto ao resultado</h3>
+          <p>Cada colaborador vota no próprio celular com matrícula e CPF. O painel acompanha a participação ao vivo e apura sozinho quando a votação fecha.</p>
+          <ul><li>Cédula com foto e número dos candidatos</li><li>Gráficos de participação por hora e por setor</li><li>Resultado pronto para imprimir no edital</li><li>Concurso de paródia, presença e sorteio</li></ul>
+          <div class="sis-acoes">
+            <a class="btn btn-on" href="sistemas.html#urna">Saber mais sobre a Urna CIPA <span aria-hidden="true">→</span></a>
+            <a class="btn btn-linha wa-link" href="https://wa.me/5541987440009" data-msg="Olá! Quero saber mais sobre a Urna CIPA.">Pedir demonstração</a>
+          </div>
+        </div>
+      </article>
+      <article class="sis-card canal">
+        <div class="sis-tela" aria-hidden="true">
+          <div class="sis-pc"><div class="barra"><i></i><i></i><i></i><span>canal de denúncia · painel</span></div><div class="sis-slides"><img src="img/sis-canal-1.jpg" alt="" width="1440" height="900" loading="lazy"><img src="img/sis-canal-2.jpg" alt="" width="1440" height="900" loading="lazy"></div></div>
+          <div class="sis-cel"><img src="img/sis-canal-cel.jpg" alt="" width="390" height="844" loading="lazy"></div>
+          <span class="sis-selo"><i></i>Sigiloso e anônimo</span>
+        </div>
+        <div class="sis-txt">
+          <p class="sis-tag">Canal de Denúncia</p>
+          <h3>Denúncia sigilosa como pede a Lei 14.457/2022</h3>
+          <p>O colaborador denuncia pelo celular, com ou sem identificação, e acompanha pelo protocolo. O comitê trata cada caso num painel com prazos.</p>
+          <ul><li>Denúncia anônima ou identificada, com protocolo</li><li>Conversa com o denunciante sem expor quem é</li><li>Prazos, responsáveis e histórico de cada caso</li><li>Indicadores e exportação para Excel</li></ul>
+          <div class="sis-acoes">
+            <a class="btn btn-on" href="sistemas.html#canal">Saber mais sobre o Canal <span aria-hidden="true">→</span></a>
+            <a class="btn btn-linha wa-link" href="https://wa.me/5541987440009" data-msg="Olá! Quero saber mais sobre o Canal de Denúncia.">Pedir demonstração</a>
+          </div>
+        </div>
+      </article>
     </div>
   </div>
 </section>
@@ -337,7 +368,7 @@
 
 <a class="zap-fixo wa-link" href="https://wa.me/5541987440009" aria-label="Chamar no WhatsApp"><svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M12 2a10 10 0 00-8.6 15.1L2 22l5-1.3A10 10 0 1012 2zm0 18.2a8.2 8.2 0 01-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1112 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 01-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 00-.7.3 3 3 0 00-.9 2.2 5.2 5.2 0 001.1 2.7 11.8 11.8 0 004.5 4c1.7.7 2.3.8 3.2.6a2.7 2.7 0 001.8-1.2 2.2 2.2 0 00.1-1.3c0-.1-.2-.2-.5-.3z"/></svg></a>
 
-<script src="js/home.js?v=20261206223500" defer></script>
+<script src="js/home.js?v=20261206232500" defer></script>
 <script src="js/menu.js?v=20261206181820" defer></script>
 </body>
 </html>

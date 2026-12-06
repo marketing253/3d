@@ -8,5 +8,13 @@
   });
   var ano = document.getElementById("ano-linha");
   if (ano) ano.textContent = "© " + new Date().getFullYear() + " 8ON · Sua empresa ON.";
-
+  // vitrine dos sistemas: entra ao rolar
+  var cards = document.querySelectorAll(".sis-card");
+  if (cards.length && "IntersectionObserver" in window && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    document.documentElement.classList.add("js-anima");
+    var obs = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("on"); obs.unobserve(e.target); } });
+    }, { threshold: 0.2 });
+    cards.forEach(function (c) { obs.observe(c); });
+  }
 })();
