@@ -1,10 +1,10 @@
 /* Menu do site 8ON (index e sistemas): itens com submenu no computador, sanfona no celular. */
 .mnav { --mn-bg: #10171B; --mn-line: #22302B; --mn-soft: #A9BAB3; --mn-mint: #1FBE8C; --mn-grad: linear-gradient(135deg, #45D68C, #12977A);
-  margin-left: auto; display: flex; align-items: center; gap: 6px; font-family: "Space Grotesk", Inter, sans-serif; }
+  margin-left: auto; display: flex; align-items: center; gap: 6px; font-family: var(--mn-font, "Space Grotesk"), Inter, sans-serif; }
 .mnav-list { display: flex; align-items: center; gap: 2px; list-style: none; margin: 0; padding: 0; }
 .mnav-item { position: relative; }
 .mnav-link, .mnav-top { display: inline-flex; align-items: center; gap: 6px; padding: 9px 13px; border-radius: 10px; border: 0; background: none;
-  color: var(--mn-soft); font: 500 15px/1 "Space Grotesk", Inter, sans-serif; text-decoration: none; cursor: pointer; transition: color .18s, background .18s; }
+  color: var(--mn-soft); font: 500 15px/1 var(--mn-font, "Space Grotesk"), Inter, sans-serif; text-decoration: none; cursor: pointer; transition: color .18s, background .18s; }
 .mnav-link:hover, .mnav-top:hover, .mnav-item.open > .mnav-top { color: #fff; background: rgba(255, 255, 255, .06); }
 .mnav-link.active { color: var(--mn-mint); }
 .mnav-top svg { width: 12px; height: 12px; transition: transform .2s; }
@@ -19,14 +19,14 @@
 .mnav-drop a:hover, .mnav-drop a:focus-visible { background: rgba(31, 190, 140, .1); }
 .mnav-drop .ic { grid-row: span 2; width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center; background: rgba(31, 190, 140, .12); color: var(--mn-mint); }
 .mnav-drop .ic svg { width: 20px; height: 20px; }
-.mnav-drop b { color: #fff; font: 600 15px/1.2 "Space Grotesk", Inter, sans-serif; }
+.mnav-drop b { color: #fff; font: 600 15px/1.2 var(--mn-font, "Space Grotesk"), Inter, sans-serif; }
 .mnav-drop small { color: var(--mn-soft); font: 400 13px/1.35 Inter, sans-serif; }
 .mnav-drop .mnav-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; padding: 12px 14px; border-radius: 12px;
   background: rgba(255, 255, 255, .04); grid-template-columns: none; color: var(--mn-soft); font: 500 13.5px Inter, sans-serif; }
 .mnav-drop .mnav-foot span { color: var(--mn-mint); font-weight: 600; }
 
 .mnav-cta { margin-left: 10px; display: inline-flex; align-items: center; gap: 8px; padding: 10px 20px; border-radius: 999px; background: var(--mn-grad);
-  color: #06231a !important; font: 700 14.5px/1 "Space Grotesk", Inter, sans-serif; text-decoration: none; box-shadow: 0 8px 22px rgba(18, 151, 122, .35); transition: filter .18s, transform .18s; }
+  color: #06231a !important; font: 700 14.5px/1 var(--mn-font, "Space Grotesk"), Inter, sans-serif; text-decoration: none; box-shadow: 0 8px 22px rgba(18, 151, 122, .35); transition: filter .18s, transform .18s; }
 .mnav-cta:hover { filter: brightness(1.06); transform: translateY(-1px); }
 .mnav-cta svg { width: 17px; height: 17px; }
 
