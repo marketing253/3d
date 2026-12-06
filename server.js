@@ -2104,7 +2104,12 @@ app.post("/api/mp/webhook", limitePublico, async (req, res) => {
   const id = String(req.query["data.id"] || req.body?.data?.id || req.query.id || "");
   const tipo = req.body?.type || req.query.type || req.query.topic;
   if (!mpAssinaturaOk(req, id)) { console.error("[mp] webhook com assinatura inválida"); return res.sendStatus(401); }
-  if (!MP_TOKEN || !MP_ID_RE.test(id) || (tipo && tipo !== "order")) return res.sendStatus(200);
+  if (!MP_TOKEN || !MP_ID_RE.test(id)) return res.sendStatus(200);
+  if (tipo === "payment") { // boletos dos sistemas (Urna CIPA e Canal): sistemas-cobranca.js
+    try { await sisVendas?.pagamento(id); res.sendStatus(200); } catch (e) { console.error("[mp] webhook pagamento", e.message); res.sendStatus(500); }
+    return;
+  }
+  if (tipo && tipo !== "order") return res.sendStatus(200);
   try { mpEvento(await mpApi("GET", `/v1/orders/${id}`)); res.sendStatus(200); }
   catch (e) { console.error("[mp] webhook", e.message); res.sendStatus(500); }
 });
@@ -2557,7 +2562,7 @@ require("./paginas")({ app, db, exigeLogin, exigeEdicao, rateLimit, QRCode, FOTO
   produtosPublicos, linkProduto: (...a) => linkProduto(...a) });
 
 // ---------- sistemas vendidos pela 8ON (Urna CIPA e Canal de Denúncia): liberar clientes (módulo separado: sistemas.js) ----------
-require("./sistemas")({ app, db, exigeLogin, exigeAdmin });
+const sisVendas = require("./sistemas")({ app, db, exigeLogin, exigeAdmin, mpApi, mpLigado: () => !!MP_TOKEN });
 
 // catálogo na raiz do site; o endereço antigo /catalogo continua funcionando (redireciona com o ?p= / ?cupom=)
 app.get("/catalogo", (req, res) => { const q = req.originalUrl.indexOf("?"); res.redirect(301, "/" + (q >= 0 ? req.originalUrl.slice(q) : "")); });

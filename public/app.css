@@ -1204,6 +1204,11 @@ details.mais .menu a:hover{background:var(--sunken)}
 .sis-num b{color:var(--ink);font-variant-numeric:tabular-nums}
 .sis-com:empty{display:none}
 .sis-acoes{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto}
+.sis-sep{border-top:1px solid var(--line);padding-top:12px;margin-top:4px;display:flex;flex-direction:column;gap:2px}
+.sis-cobs{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.sis-cob{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px 12px;font-size:14px}
+.sis-cob+.sis-cob{border-top:1px solid var(--line)}
+@media (max-width:560px){.sis-cob{grid-template-columns:1fr auto}.sis-cob>.row{grid-column:1/-1}}
 .sis-logo{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .sis-logo img{height:40px;max-width:160px;object-fit:contain;background:var(--sunken);border-radius:6px;padding:4px}
 .sis-ac{grid-template-columns:auto 1fr auto} .sis-ac b{font-family:var(--mono);word-break:break-all}

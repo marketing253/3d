@@ -8,7 +8,7 @@ const SISTEMAS = {
 };
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 
-module.exports = function instalar({ app, db, exigeLogin, exigeAdmin }) {
+module.exports = function instalar({ app, db, exigeLogin, exigeAdmin, mpApi, mpLigado }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS sis_conexoes (sistema TEXT PRIMARY KEY, url TEXT NOT NULL DEFAULT '', chave TEXT NOT NULL DEFAULT '');
     CREATE TABLE IF NOT EXISTS sis_clientes (sistema TEXT NOT NULL, slug TEXT NOT NULL, dados TEXT NOT NULL DEFAULT '{}',
@@ -44,6 +44,7 @@ module.exports = function instalar({ app, db, exigeLogin, exigeAdmin }) {
     for (const k of ["contato", "whatsapp", "email", "obs"]) if (b[k] !== undefined) d[k] = txt(b[k], k === "obs" ? 1000 : 160);
     if (b.valor !== undefined) { const v = Number(String(b.valor).replace(",", ".")); d.valor = Number.isFinite(v) && v >= 0 ? Math.round(v * 100) / 100 : 0; }
     if (b.ciclo !== undefined) d.ciclo = ["mensal", "anual", "evento"].includes(b.ciclo) ? b.ciclo : "mensal";
+    cob.limpaCob(b, d, txt);
     db.prepare("INSERT INTO sis_clientes (sistema, slug, dados) VALUES (?, ?, ?) ON CONFLICT(sistema, slug) DO UPDATE SET dados = excluded.dados, atualizado_em = datetime('now')")
       .run(s, slug, JSON.stringify(d));
     return d;
@@ -67,6 +68,9 @@ module.exports = function instalar({ app, db, exigeLogin, exigeAdmin }) {
     d.setUTCDate(Math.min(dia, new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate()));
     return d.toISOString().slice(0, 10);
   }
+
+  // cobrança (boleto no Mercado Pago, e-mail com contrato, renovação ao pagar): sistemas-cobranca.js
+  const cob = require("./sistemas-cobranca")({ app, db, exigeLogin, exigeAdmin, SISTEMAS, SLUG_RE, txt, local, chamar, somaMeses, mpApi, mpLigado });
 
   app.get("/api/sis/:sistema", exigeLogin, exigeAdmin, async (req, res) => {
     const s = sistema(req, res); if (!s) return;
@@ -123,7 +127,13 @@ module.exports = function instalar({ app, db, exigeLogin, exigeAdmin }) {
       }
       const d = await chamar(s, { acao: "salvar", slug, ...remoto(s, b) });
       const comercial = guardaLocal(s, d.cliente.slug, b);
-      res.json({ cliente: { ...d.cliente, comercial }, acesso: d.acesso || null });
+      // "gerar cobrança": emite o boleto e manda o e-mail com o contrato logo depois de salvar
+      let cobranca = null, aviso = "";
+      if (b.gerarCobranca) {
+        try { ({ cobranca, aviso } = await cob.cobrar(s, d.cliente.slug, { enviar: true, contrato: b.contrato !== false, dias: b.dias, origem: `${req.protocol}://${req.get("host")}` })); }
+        catch (e) { aviso = "Cliente salvo, mas o boleto não saiu: " + e.message; }
+      }
+      res.json({ cliente: { ...d.cliente, comercial }, acesso: d.acesso || null, cobranca, aviso });
     } catch (e) { falhou(res, e); }
   });
 
@@ -131,4 +141,6 @@ module.exports = function instalar({ app, db, exigeLogin, exigeAdmin }) {
     const s = sistema(req, res); if (!s) return;
     try { res.json(await chamar(s, { acao: "senha", slug: txt(req.params.slug, 40) })); } catch (e) { falhou(res, e); }
   });
+
+  return { pagamento: cob.pagamento };
 };
