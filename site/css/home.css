@@ -72,10 +72,17 @@ section { padding: 120px 0; position: relative; }
 .tela-pc .barra i { width: 10px; height: 10px; border-radius: 50%; background: #2A3633; }
 .tela-pc .barra i:first-child { background: #FF5F57; } .tela-pc .barra i:nth-child(2) { background: #FEBC2E; } .tela-pc .barra i:nth-child(3) { background: #28C840; }
 .tela-pc .barra span { margin: 0 auto; padding: 4px 16px; border-radius: 999px; background: rgba(255, 255, 255, .05); }
-.tela-pc img { display: block; width: 100%; height: auto; aspect-ratio: 1440 / 900; object-fit: cover; object-position: top; }
+.tela-pc .quadros { position: relative; aspect-ratio: 1440 / 900; overflow: hidden; background: #0B1210; }
+.quadros img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; opacity: 0; animation: roda 20s ease-in-out infinite; }
+.tela-pc .urls { position: relative; display: grid; min-width: 210px; text-align: center; }
+.tela-pc .urls b { grid-area: 1 / 1; font-weight: 500; opacity: 0; animation: roda 20s ease-in-out infinite; }
+.quadros img:nth-child(2), .urls b:nth-child(2) { animation-delay: -15s; }
+.quadros img:nth-child(3), .urls b:nth-child(3) { animation-delay: -10s; }
+.quadros img:nth-child(4), .urls b:nth-child(4) { animation-delay: -5s; }
+@keyframes roda { 0% { opacity: 0; transform: scale(1.03); } 3%, 24% { opacity: 1; transform: scale(1); } 27%, 100% { opacity: 0; transform: scale(1); } }
 .tela-cel { position: absolute; right: 0; bottom: 0; width: 34%; aspect-ratio: 390 / 800; border-radius: 34px; padding: 9px; background: #0B0F0E;
   border: 1px solid var(--linha-2); box-shadow: 0 40px 80px rgba(0, 0, 0, .65), 0 0 60px rgba(25, 191, 176, .15); }
-.tela-cel img { width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 26px; }
+.tela-cel .quadros { position: relative; width: 100%; height: 100%; border-radius: 26px; overflow: hidden; background: #fff; }
 .chip { position: absolute; display: flex; align-items: center; gap: 12px; padding: 12px 16px 12px 12px; border-radius: 16px; background: rgba(14, 26, 23, .78);
   border: 1px solid var(--linha-2); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
 .chip .ic { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; background: rgba(52, 227, 157, .14); color: var(--verde); flex: none; }
@@ -343,13 +350,14 @@ section { padding: 120px 0; position: relative; }
   .vitrine .aro { width: 360px; height: 360px; margin: -180px 0 0 -180px; }
   .tela-pc { width: 96%; top: 50px; }
   .tela-cel { width: 36%; border-radius: 24px; padding: 6px; }
-  .tela-cel img { border-radius: 19px; }
+  .tela-cel .quadros { border-radius: 19px; }
+  .tela-pc .urls { min-width: 150px; }
   .chip { padding: 9px 12px 9px 9px; gap: 9px; }
   .chip .ic { width: 30px; height: 30px; }
   .chip small { display: none; }
   .chip.c1 { left: 0; }
   .chip.c2 { left: 0; bottom: 6px; }
-  .chip.c3 { right: 30%; top: 0; }
+  .chip.c3 { right: 0; top: 4px; }
   .entrega, .ramos, .passos, .pares { grid-template-columns: 1fr; }
   .ramo { min-height: 240px; }
   .medida { padding: 22px; }
@@ -361,4 +369,6 @@ section { padding: 120px 0; position: relative; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; animation-delay: 0s !important; }
+  .quadros img, .urls b { animation: none !important; }
+  .quadros img:first-child, .urls b:first-child { opacity: 1; }
 }
