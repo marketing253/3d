@@ -104,7 +104,8 @@ const GRUPOS={hoje:["Hoje",[["hoje","Hoje"]]],
   fila:["Impressoras",[["fila","Fila e painel"],["manutencao","Manutenção"]]],
   financeiro:["Financeiro",[["financeiro","Financeiro"],["compras","Compras"]]],
   paginas:["Links",[["paginas","Páginas"],["qrcodes","QR codes"]]],
-  "sis-cipa":["Sistemas",[["sis-cipa","Urna CIPA"],["sis-canal","Canal de Denúncia"]]],
+  "sis-cipa":["Urna CIPA",[["sis-cipa","Urna CIPA"]]],
+  "sis-canal":["Canal de Denúncia",[["sis-canal","Canal de Denúncia"]]],
   config:["Ajustes",[["config","Custos e loja"],["usuarios","Usuários"],["conta","Minha conta"]]]};
 const grupoDe=t=>Object.keys(GRUPOS).find(g=>GRUPOS[g][1].some(x=>x[0]===t))||"hoje";
 function renderSubnav(t){
