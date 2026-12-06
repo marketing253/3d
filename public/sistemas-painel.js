@@ -143,7 +143,7 @@
       <div class="row spread"><h2>${novo ? "Novo cliente" : "Editar " + esc(c.nome)}</h2><button class="btn sm" type="button" id="sisFx">Fechar</button></div>
       <div class="fields">
         <label class="f wide2">Nome da empresa<input id="sfNome" required maxlength="120" value="${esc(c?.nome || "")}" placeholder="Ex.: Transvale Transportes"></label>
-        <label class="f">Endereço<span class="hint">${s === "cipa" ? (base ? "fica nome." + esc(base) : "parte do endereço da urna") : "fica /c/nome"}</span><input id="sfSlug" required maxlength="40" pattern="[a-z0-9](?:[a-z0-9-]*[a-z0-9])?" value="${esc(c?.slug || "")}" ${novo ? "" : "readonly"} placeholder="transvale"></label>
+        <label class="f">Endereço<span class="hint">${s === "cipa" && base ? "fica " + esc(base) + "/c/nome" : "fica /c/nome"}</span><input id="sfSlug" required maxlength="40" pattern="[a-z0-9](?:[a-z0-9-]*[a-z0-9])?" value="${esc(c?.slug || "")}" ${novo ? "" : "readonly"} placeholder="transvale"></label>
         ${s === "cipa" ? `<label class="f">Domínio próprio (opcional)<span class="hint">ex.: cipa.empresa.com.br</span><input id="sfDom" maxlength="200" value="${esc((c?.dominios || []).join(" "))}"></label>` : ""}
         <label class="f">Cor principal<input type="color" id="sfCor" value="${esc(/^#[0-9a-f]{6}$/i.test(c?.cor || "") ? c.cor : (s === "cipa" ? "#2f3a8f" : "#16224a"))}"></label>
         ${s === "cipa" ? `<label class="f">Cor de destaque<input type="color" id="sfCor2" value="${esc(/^#[0-9a-f]{6}$/i.test(c?.cor2 || "") ? c.cor2 : "#d29500")}"></label>` : ""}
