@@ -72,7 +72,9 @@
     const [st, tom] = situacao(c), com = c.comercial || {};
     const cor = /^#[0-9a-f]{6}$/i.test(c.cor || "") ? c.cor : "#5f6f6c";
     return `<article class="card sis-cli" data-cli="${esc(c.slug)}" style="--cli:${cor}">
-      <div class="sis-topo"><span class="sis-marca" aria-hidden="true">${esc((c.nome || "?").trim().charAt(0).toUpperCase())}</span>
+      <div class="sis-topo">${c.logo && c.logoUrl
+        ? `<span class="sis-marca tem-logo" aria-hidden="true"><img src="/api/sis/${s}/logo/${encodeURIComponent(c.slug)}?v=${encodeURIComponent((String(c.logoUrl).split("v=")[1] || "").slice(0, 16))}" alt="" loading="lazy"></span>`
+        : `<span class="sis-marca" aria-hidden="true">${esc((c.nome || "?").trim().charAt(0).toUpperCase())}</span>`}
         <div class="sis-nome"><b>${esc(c.nome)}</b><a href="${esc(c.endereco)}" target="_blank" rel="noopener">${esc(c.endereco.replace(/^https?:\/\//, ""))}</a></div>
         <span class="pill ${tom}">${esc(st)}</span></div>
       <div class="sis-num">${numeros(s, c).map(([v, r]) => `<span><b>${Number(v || 0).toLocaleString("pt-BR")}</b> ${r}</span>`).join("")}${s === "cipa" && c.numeros?.fase ? `<span>${esc(FASE[c.numeros.fase] || c.numeros.fase)}</span>` : ""}</div>

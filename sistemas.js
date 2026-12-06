@@ -79,6 +79,24 @@ module.exports = function instalar({ app, db, exigeLogin, exigeAdmin }) {
     } catch (e) { res.json({ ...base, ligado: true, clientes: [], erro: e.message }); }
   });
 
+  // logo do cliente para o cartão (buscada no próprio sistema: a página do painel só carrega imagens daqui)
+  const LOGO_CAMINHO = { cipa: "logo-cliente", canal: "logo" };
+  app.get("/api/sis/:sistema/logo/:slug", exigeLogin, exigeAdmin, async (req, res) => {
+    const s = sistema(req, res); if (!s) return;
+    const slug = String(req.params.slug || "");
+    const { url } = conexao(s);
+    if (!SLUG_RE.test(slug) || !url) return res.status(404).end();
+    try {
+      const r = await fetch(`${url}/c/${slug}/${LOGO_CAMINHO[s]}`, { redirect: "manual", signal: AbortSignal.timeout(10000) });
+      const tipo = r.headers.get("content-type") || "";
+      if (!r.ok || !/^image\/(png|jpeg|webp|svg\+xml)/.test(tipo)) return res.status(404).end();
+      const b = Buffer.from(await r.arrayBuffer());
+      if (b.length > 800000) return res.status(404).end();
+      res.set({ "Content-Type": tipo, "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'" }).send(b);
+    } catch { res.status(404).end(); }
+  });
+
   app.put("/api/sis/:sistema/conexao", exigeLogin, exigeAdmin, async (req, res) => {
     const s = sistema(req, res); if (!s) return;
     const url = txt(req.body.url, 200).replace(/\/+$/, "");
