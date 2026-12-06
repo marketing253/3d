@@ -79,6 +79,18 @@ app.use(helmet({
     },
   },
 }));
+// Site institucional da 8ON (pasta site/): no domínio 8ondigital.com.br ele é a página inicial;
+// em qualquer endereço do painel também abre em /site/ (para ver antes de apontar o domínio).
+const SITE_DIR = path.join(__dirname, "site");
+const SITE_HOSTS = (process.env.SITE_HOSTS || "8ondigital.com.br,www.8ondigital.com.br").split(",").map(h => h.trim().toLowerCase()).filter(Boolean);
+const siteEstatico = express.static(SITE_DIR, { extensions: ["html"], setHeaders: (res, f) => res.setHeader("Cache-Control", /.html$/.test(f) ? "no-cache" : "public, max-age=604800") });
+app.use((req, res, next) => {
+  const host = String(req.hostname || "").toLowerCase();
+  if (!SITE_HOSTS.includes(host) || req.path.startsWith("/api/")) return next();
+  if (host.startsWith("www.")) return res.redirect(301, "https://" + host.slice(4) + req.originalUrl);
+  siteEstatico(req, res, next);
+});
+app.use("/site", siteEstatico);
 app.use(express.json({ limit: "300kb" }));
 app.use(session({
   name: "p3d.sid",
