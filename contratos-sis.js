@@ -2,6 +2,7 @@
 // Texto-modelo de licença de uso (SaaS); os dados da 8ON vêm de Sistemas → Dados da 8ON no painel.
 // Revise com o seu contador ou advogado antes de usar em escala.
 const PDFDocument = require("pdfkit");
+const crypto = require("crypto");
 
 const brl = v => "R$ " + Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dataBR = d => (d || "").slice(0, 10).split("-").reverse().join("/");
@@ -51,7 +52,16 @@ const OBJETO = {
  * @param {object} ctd  dados da 8ON (razao, cnpj, endereco, cidade, email, telefone)
  * @returns {Promise<Buffer>}
  */
-function contratoPdf(s, cliente, com, ctd, hoje) {
+// versão do contrato: muda quando muda algo que o cliente aceitou (valor, ciclo, multa, partes).
+// Um aceite on-line só vale para a versão em que foi dado.
+function versaoContrato(s, com, ctd) {
+  const termos = { v: 2, s, valor: Number(com.valor) || 0, ciclo: com.ciclo || "mensal", multa: multaPct(ctd), razao: com.razao || "", doc: String(com.doc || "").replace(/\D/g, ""),
+    ctd: ctd.razao || "", cnpj: String(ctd.cnpj || "").replace(/\D/g, "") };
+  return crypto.createHash("sha256").update(JSON.stringify(termos)).digest("hex").slice(0, 12);
+}
+
+/** aceite (opcional): {nome, cpf, cargo, em, ip, versao} → quadro "Registro de aceite eletrônico" no fim */
+function contratoPdf(s, cliente, com, ctd, hoje, aceite) {
   const O = OBJETO[s];
   const [cicloNome, cicloTxt, meses] = CICLO[com.ciclo] || CICLO.mensal;
   const data = hoje || new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
@@ -119,7 +129,7 @@ function contratoPdf(s, cliente, com, ctd, hoje) {
     "Em qualquer caso, a responsabilidade da CONTRATADA fica limitada ao valor pago pela CONTRATANTE nos últimos 12 meses.",
   ]);
   cl("DISPOSIÇÕES GERAIS", [
-    "O pagamento da primeira cobrança vale como aceite integral deste contrato, dispensando assinatura física. As partes também podem assiná-lo eletronicamente.",
+    "O aceite eletrônico na página de pagamento enviada pela CONTRATADA, com registro do nome e do CPF de quem aceita em nome da CONTRATANTE, da data, da hora e do endereço IP, ou o pagamento da primeira cobrança vale como aceite integral deste contrato, dispensando assinatura física.",
     "Comunicações entre as partes podem ser feitas pelos e-mails indicados neste contrato.",
     `Fica eleito o foro da comarca de ${ctd.cidade || "Curitiba/PR"} para resolver qualquer questão deste contrato.`,
   ]);
@@ -133,8 +143,21 @@ function contratoPdf(s, cliente, com, ctd, hoje) {
   doc.text(com.razao || cliente.nome, 92 + col, y + 5, { width: col, align: "center" });
   doc.font("Helvetica").fontSize(8.5).fillColor("#555").text("CONTRATADA", 62, y + 18, { width: col, align: "center" });
   doc.text("CONTRATANTE", 92 + col, y + 18, { width: col, align: "center" });
+  if (aceite) {
+    doc.x = 62; doc.y = y + 44;
+    if (doc.y > doc.page.height - 170) { doc.addPage(); }
+    const y0 = doc.y, linhas = [
+      `Aceito por: ${aceite.nome}${aceite.cpf ? ` (CPF ${docFmt(aceite.cpf)})` : ""}${aceite.cargo ? `, ${aceite.cargo}` : ""}, em nome de ${com.razao || cliente.nome}.`,
+      `Data e hora: ${new Date(aceite.em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })} (horário de Brasília).`,
+      `Endereço IP: ${aceite.ip || "não registrado"}. Versão do contrato: ${aceite.versao}.`,
+    ];
+    doc.font("Helvetica-Bold").fontSize(9.5).fillColor("#111").text("REGISTRO DE ACEITE ELETRÔNICO", 74, y0 + 10, { width: W - 24 });
+    doc.font("Helvetica").fontSize(9).fillColor("#333");
+    linhas.forEach(t => doc.text(t, 74, doc.y + 3, { width: W - 24 }));
+    doc.rect(62, y0, W, doc.y - y0 + 10).strokeColor("#bbb").lineWidth(0.6).stroke();
+  }
   doc.end();
   return fim;
 }
 
-module.exports = { contratoPdf, docFmt, brl, CICLO, OBJETO, PRAZO_MINIMO, MULTA_PADRAO, multaPct };
+module.exports = { contratoPdf, versaoContrato, docFmt, brl, CICLO, OBJETO, PRAZO_MINIMO, MULTA_PADRAO, multaPct };

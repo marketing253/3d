@@ -215,14 +215,16 @@
     dlg.innerHTML = `<div class="stack" style="padding:22px;width:min(560px,100%);box-sizing:border-box">
       <div><h2>Cobrança · ${esc(c.nome)}</h2><p class="note">${valor}${com.emailCob && cfg.email ? " · e-mail de cobrança " + esc(com.emailCob) : ""}. Quando o boleto é pago, a licença renova sozinha.</p></div>
       ${avisos.map(t => `<div class="warnbox">${esc(t)}</div>`).join("")}
-      <div class="row"><button class="btn primary" type="button" id="cobGerar"${avisos.length || aberto ? " disabled" : ""}>Gerar boleto</button>
+      ${r.aceite?.valido ? `<p class="sis-aceite ok">✓ Contrato aceito on-line por <b>${esc(r.aceite.nome)}</b>${r.aceite.cargo ? ", " + esc(r.aceite.cargo) : ""} em ${new Date(r.aceite.em).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })} (IP ${esc(r.aceite.ip || "?")})</p>`
+        : `<p class="sis-aceite">${r.aceite ? "O contrato mudou desde o último aceite (valor, ciclo ou multa): o cliente aceita de novo pelo link." : "Contrato ainda não aceito on-line. O cliente aceita pelo link da cobrança, antes de pagar."}</p>`}
+      <div class="row"><button class="btn primary" type="button" id="cobGerar"${avisos.length || aberto ? " disabled" : ""}>Gerar cobrança</button>
         ${cfg.email ? `<label class="chk"><input type="checkbox" id="cobEmail"> mandar também por e-mail</label><label class="chk"><input type="checkbox" id="cobContrato" checked> com o contrato</label>` : ""}
         <a class="btn sm" href="/api/sis/${s}/clientes/${encodeURIComponent(c.slug)}/contrato.pdf" target="_blank" rel="noopener">Ver contrato (PDF)</a></div>
-      ${cfg.email ? "" : '<p class="note" style="margin:0">O boleto aparece aqui para abrir, copiar a linha digitável ou mandar no WhatsApp. (E-mail desligado: falta SMTP no servidor.)</p>'}
+      <p class="note" style="margin:0">Gera a cobrança e um link para o cliente: ele aceita o contrato e paga por Pix ou boleto.${cfg.email ? "" : " (E-mail desligado: falta SMTP no servidor.)"}</p>
       ${aberto ? '<p class="note" style="margin:0">Já tem um boleto em aberto: use os botões dele abaixo ou espere vencer para gerar outro.</p>' : ""}
       ${r.cobrancas.length ? `<div class="sis-cobs">${r.cobrancas.map(b => { const [t, tom] = ST_COB[b.status] || [b.status, ""]; return `<div class="sis-cob">
         <span><b>${P().brl(b.valor)}</b> · vence ${dataBR(b.vencimento)}${b.pago_em ? " · pago em " + dataBR(b.pago_em.slice(0, 10)) : ""}${b.validade_nova ? " · ativo até " + dataBR(b.validade_nova) : ""}${b.erro ? `<br><small class="note">${esc(b.erro)}</small>` : ""}</span>
-        <span class="pill ${tom}">${esc(t)}</span>
+        <span class="pill ${tom}">${esc(t)}${b.status === "pago" && b.pago_via ? (b.pago_via === "pix" ? " · Pix" : " · boleto") : ""}</span>
         <span class="row" style="gap:6px">${b.link ? `<a class="btn sm" href="${esc(b.link)}" target="_blank" rel="noopener">Boleto</a>` : ""}${b.link && b.status === "pendente" ? `<button class="btn sm" type="button" data-ver="${esc(b.id)}">Mandar</button>${cfg.email ? `<button class="btn sm" type="button" data-reenviar="${esc(b.id)}">E-mail</button>` : ""}` : ""}</span></div>`; }).join("")}</div>` : '<p class="note">Nenhum boleto ainda.</p>'}
       <div class="row"><button class="btn sm" type="button" id="sisFecha">Fechar</button></div></div>`;
     dlg.querySelector("#sisFecha").onclick = () => dlg.close();
@@ -234,7 +236,7 @@
         const x = await P().api("POST", `/api/sis/${s}/clientes/${encodeURIComponent(c.slug)}/cobranca`, { enviar: email, contrato: comContrato() });
         if (x.aviso) P().toast(x.aviso, 9000); else if (email) P().toast("Também enviado para " + (x.cobranca.enviado_para || com.emailCob) + ".", 5000);
         telaBoleto(s, c, x.cobranca);
-      } catch (e) { P().toast(e.message, 8000); g.disabled = false; g.textContent = "Gerar boleto"; }
+      } catch (e) { P().toast(e.message, 8000); g.disabled = false; g.textContent = "Gerar cobrança"; }
     };
     dlg.querySelectorAll("[data-ver]").forEach(b => b.onclick = () => { const x = r.cobrancas.find(k => k.id === b.dataset.ver); if (x) telaBoleto(s, c, x); });
     dlg.querySelectorAll("[data-reenviar]").forEach(b => b.onclick = async () => {
@@ -245,24 +247,29 @@
     });
   }
 
-  /* boleto pronto, ali mesmo: abrir, copiar a linha digitável e mandar no WhatsApp */
+  /* cobrança pronta, ali mesmo: link do cliente (contrato + Pix ou boleto), boleto e linha digitável */
   function telaBoleto(s, c, b) {
     const dlg = dlgSis(), com = c.comercial || {}, tel = zap(com.whatsapp);
     const sistema = s === "cipa" ? "da Urna Eletrônica da CIPA" : "do Canal de Denúncia";
-    const msg = `Olá${com.contato ? ", " + com.contato.split(" ")[0] : ""}! Segue o boleto da licença ${sistema} da ${com.razao || c.nome}.\n\n` +
-      `Valor: ${P().brl(b.valor)}\nVencimento: ${dataBR(b.vencimento)}\n\nBoleto: ${b.link}` + (b.linha ? `\n\nLinha digitável:\n${b.linha}` : "") +
+    const link = b.token ? `${location.origin}/fatura/${b.token}` : "";
+    const msg = `Olá${com.contato ? ", " + com.contato.split(" ")[0] : ""}! Segue a cobrança da licença ${sistema} da ${com.razao || c.nome}.\n\n` +
+      `Valor: ${P().brl(b.valor)}\nVencimento: ${dataBR(b.vencimento)}\n\n` +
+      (link ? `Para ver o contrato e pagar por Pix ou boleto:\n${link}` : `Boleto: ${b.link}` + (b.linha ? `\n\nLinha digitável:\n${b.linha}` : "")) +
       `\n\nQuando o pagamento for confirmado, a licença renova sozinha. Não precisa mandar comprovante.`;
     const copia = (t, ok) => navigator.clipboard.writeText(t).then(() => P().toast(ok), () => P().toast("Não consegui copiar. Selecione e copie à mão.", 5000));
     dlg.innerHTML = `<div class="stack" style="padding:22px;width:min(560px,100%);box-sizing:border-box">
-      <div><h2>Boleto pronto · ${esc(c.nome)}</h2><p class="note">${P().brl(b.valor)} · vence ${dataBR(b.vencimento)}. Quando for pago, a licença renova sozinha.</p></div>
-      <div class="row"><a class="btn primary" href="${esc(b.link)}" target="_blank" rel="noopener">Abrir boleto</a>
-        <a class="btn" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(msg)}">${tel ? "Mandar no WhatsApp" : "Abrir no WhatsApp"}</a>
-        <button class="btn sm" type="button" id="bolMsg">Copiar mensagem</button></div>
+      <div><h2>Cobrança pronta · ${esc(c.nome)}</h2><p class="note">${P().brl(b.valor)} · vence ${dataBR(b.vencimento)}. Quando for pago, a licença renova sozinha.</p></div>
+      ${link ? `<div class="sis-linha"><span class="note">Link do cliente: contrato, Pix e boleto</span><code>${esc(link)}</code><button class="btn sm" type="button" id="bolLink">Copiar link</button></div>` : ""}
+      <div class="row"><a class="btn primary" target="_blank" rel="noopener" href="https://wa.me/${tel}?text=${encodeURIComponent(msg)}">${tel ? "Mandar no WhatsApp" : "Abrir no WhatsApp"}</a>
+        <button class="btn sm" type="button" id="bolMsg">Copiar mensagem</button>
+        ${link ? `<a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener">Ver como o cliente vê</a>` : ""}
+        ${b.link ? `<a class="btn sm" href="${esc(b.link)}" target="_blank" rel="noopener">Abrir boleto</a>` : ""}</div>
       ${b.linha ? `<div class="sis-linha"><span class="note">Linha digitável</span><code>${esc(b.linha)}</code><button class="btn sm" type="button" id="bolLinha">Copiar linha</button></div>` : ""}
       <div class="row"><button class="btn sm" type="button" id="bolVoltar">Ver cobranças</button><button class="btn sm" type="button" id="sisFecha">Fechar</button></div></div>`;
     if (!dlg.open) dlg.showModal();
     dlg.querySelector("#bolMsg").onclick = () => copia(msg, "Mensagem copiada.");
     const l = dlg.querySelector("#bolLinha"); if (l) l.onclick = () => copia(b.linha, "Linha digitável copiada.");
+    const lk = dlg.querySelector("#bolLink"); if (lk) lk.onclick = () => copia(link, "Link do cliente copiado.");
     dlg.querySelector("#bolVoltar").onclick = () => telaCobranca(s, c);
     dlg.querySelector("#sisFecha").onclick = () => dlg.close();
   }

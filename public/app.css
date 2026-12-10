@@ -1222,3 +1222,6 @@ details.mais .menu a:hover{background:var(--sunken)}
 .sis-linha{display:grid;grid-template-columns:1fr auto;gap:4px 10px;align-items:center;padding:10px 12px;border-radius:10px;background:var(--sunken)}
 .sis-linha .note{grid-column:1/-1;margin:0}
 .sis-linha code{font-family:Consolas,ui-monospace,monospace;font-size:13.5px;word-break:break-all}
+
+.sis-aceite{margin:0;font-size:13.5px;color:var(--muted)}
+.sis-aceite.ok{color:var(--good)}

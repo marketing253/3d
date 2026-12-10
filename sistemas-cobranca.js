@@ -2,7 +2,7 @@
 // e o contrato em PDF, e renovação automática da licença quando o pagamento é confirmado
 // (pelo webhook do Mercado Pago e, de reserva, conferindo os boletos em aberto de tempos em tempos).
 const crypto = require("crypto");
-const { contratoPdf, docFmt, brl, CICLO, OBJETO } = require("./contratos-sis");
+const { contratoPdf, versaoContrato, docFmt, brl, CICLO, OBJETO } = require("./contratos-sis");
 
 const UF = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -56,6 +56,11 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
       criado_em TEXT NOT NULL DEFAULT (datetime('now')));
     CREATE INDEX IF NOT EXISTS sis_cob_cli ON sis_cobrancas (sistema, slug);
   `);
+  // link do cliente (contrato + Pix ou boleto) e o Pix de cada cobrança
+  for (const col of ["token TEXT", "pix_mp_id TEXT", "pix_qr TEXT", "pix_expira TEXT", "pago_via TEXT"])
+    try { db.exec(`ALTER TABLE sis_cobrancas ADD COLUMN ${col}`); } catch {}
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS sis_cob_token ON sis_cobrancas (token)");
+  const novoToken = () => crypto.randomBytes(16).toString("base64url");
 
   const contratada = () => { try { return JSON.parse(db.prepare("SELECT valor FROM sis_config WHERE chave = 'contratada'").get()?.valor || "{}"); } catch { return {}; } };
   const PADRAO_8ON = { razao: "8ON Digital", cidade: "Curitiba/PR", telefone: "(41) 98744-0009" };
@@ -91,6 +96,7 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
         <tr><td style="padding:8px 0;color:#6b7280;border-top:1px solid #e5e7eb">Sistema</td><td style="padding:8px 0;text-align:right;border-top:1px solid #e5e7eb"><a href="${esc(cli.endereco)}" style="color:#111">${esc(cli.endereco.replace(/^https?:\/\//, ""))}</a></td></tr>
       </table>
       <p style="margin:20px 0"><a href="${esc(cob.link)}" style="background:#111827;color:#fff;padding:13px 20px;border-radius:10px;text-decoration:none;font-weight:bold">Abrir o boleto</a></p>
+      ${process.env.PUBLIC_URL && cob.token ? `<p style="font-size:14px">Prefere Pix? <a href="${esc(process.env.PUBLIC_URL.replace(/\/$/, "") + "/fatura/" + cob.token)}" style="color:#111">Aceite o contrato e pague por Pix aqui</a>.</p>` : ""}
       ${cob.linha ? `<p style="font-size:13px;color:#374151;margin:0">Linha digitável:</p><p style="font-family:Consolas,monospace;font-size:14px;background:#f3f4f6;padding:10px 12px;border-radius:8px;word-break:break-all;margin:4px 0 16px">${esc(cob.linha)}</p>` : ""}
       ${comContrato ? `<p style="font-size:14px">O contrato de licença de uso vai anexo em PDF. O pagamento deste boleto vale como aceite do contrato.</p>` : ""}
       <p style="font-size:14px">Quando o pagamento for confirmado, a licença é renovada sozinha. Você não precisa mandar comprovante.</p>
@@ -126,7 +132,7 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
     const valor = Math.round(Number(com.valor) * 100) / 100;
     const nome = com.razao.trim().split(/\s+/);
     const base = (process.env.PUBLIC_URL || origem || "").replace(/\/$/, "");
-    db.prepare("INSERT INTO sis_cobrancas (id, sistema, slug, valor, meses, vencimento) VALUES (?, ?, ?, ?, ?, ?)").run(id, s, slug, valor, meses, venc);
+    db.prepare("INSERT INTO sis_cobrancas (id, sistema, slug, valor, meses, vencimento, token) VALUES (?, ?, ?, ?, ?, ?, ?)").run(id, s, slug, valor, meses, venc, novoToken());
     let p;
     try {
       p = await mpApi("POST", "/v1/payments", {
@@ -169,8 +175,11 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
       db.prepare("UPDATE sis_cobrancas SET status = 'cancelado' WHERE id = ?").run(id);
     if (p.status !== "approved" || cob.status === "pago") return true;
     // marca como pago antes de renovar: dois avisos ao mesmo tempo não renovam duas vezes
-    const r = db.prepare("UPDATE sis_cobrancas SET status = 'pago', pago_em = datetime('now') WHERE id = ? AND status != 'pago'").run(id);
+    const via = String(p.id) === String(cob.pix_mp_id) ? "pix" : "boleto";
+    const r = db.prepare("UPDATE sis_cobrancas SET status = 'pago', pago_em = datetime('now'), pago_via = ? WHERE id = ? AND status != 'pago'").run(via, id);
     if (!r.changes) return true;
+    const outro = via === "pix" ? cob.mp_id : cob.pix_mp_id;   // a outra forma não pode ser paga depois
+    if (outro && mpLigado()) mpApi("PUT", `/v1/payments/${encodeURIComponent(outro)}`, { status: "cancelled" }).catch(e => console.error("[sis] cancelar a outra forma", e.message));
     try {
       const cli = await clienteRemoto(s, slug);
       const validade = somaMeses(cli.validade || "", cob.meses);
@@ -185,12 +194,13 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
   }
   async function pagamento(idMp) { if (!mpLigado()) return false; return aplicaPagamento(await mpApi("GET", `/v1/payments/${encodeURIComponent(idMp)}`)); }
   async function conferir(cob) {
-    if (!cob.mp_id || !mpLigado()) return;
-    try { await pagamento(cob.mp_id); } catch (e) { console.error("[sis] conferir boleto", e.message); }
+    if (!mpLigado()) return;
+    for (const id of [cob.mp_id, cob.pix_mp_id].filter(Boolean))
+      try { await pagamento(id); } catch (e) { console.error("[sis] conferir pagamento", e.message); }
   }
   // reserva do webhook: confere os boletos em aberto (dos últimos 40 dias) a cada 2 horas
   if (!process.env.SIS_SEM_CONFERENCIA) setInterval(async () => {
-    for (const c of db.prepare("SELECT * FROM sis_cobrancas WHERE status = 'pendente' AND mp_id IS NOT NULL AND criado_em >= datetime('now', '-40 days')").all()) await conferir(c);
+    for (const c of db.prepare("SELECT * FROM sis_cobrancas WHERE status = 'pendente' AND (mp_id IS NOT NULL OR pix_mp_id IS NOT NULL) AND criado_em >= datetime('now', '-40 days')").all()) await conferir(c);
   }, 2 * 3600 * 1000).unref();
 
   const sistema = (req, res) => { const s = req.params.sistema; if (!SISTEMAS[s]) { res.status(404).json({ erro: "Sistema não encontrado." }); return null; } return s; };
@@ -214,16 +224,21 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
   app.get("/api/sis/:sistema/clientes/:slug/contrato.pdf", exigeLogin, exigeAdmin, async (req, res) => {
     const s = sistema(req, res); if (!s) return; const slug = slugOk(req, res); if (!slug) return;
     try {
-      const pdf = await contratoPdf(s, await clienteRemoto(s, slug), local(s)[slug] || {}, ctd());
+      const com = local(s)[slug] || {}, C = ctd(), ac = com.aceite?.versao === versaoContrato(s, com, C) ? com.aceite : null;
+      const pdf = await contratoPdf(s, await clienteRemoto(s, slug), com, C, ac ? ac.em.slice(0, 10) : undefined, ac);
       res.set({ "Content-Type": "application/pdf", "Content-Disposition": `inline; filename="${arquivoContrato(s, slug)}"`, "Cache-Control": "no-store" }).send(pdf);
     } catch (e) { falhou(res, e); }
   });
 
   app.get("/api/sis/:sistema/clientes/:slug/cobrancas", exigeLogin, exigeAdmin, async (req, res) => {
     const s = sistema(req, res); if (!s) return; const slug = slugOk(req, res); if (!slug) return;
-    const pend = db.prepare("SELECT * FROM sis_cobrancas WHERE sistema = ? AND slug = ? AND status = 'pendente' AND mp_id IS NOT NULL AND (conferido_em IS NULL OR conferido_em < datetime('now', '-5 minutes'))").all(s, slug);
+    const pend = db.prepare("SELECT * FROM sis_cobrancas WHERE sistema = ? AND slug = ? AND status = 'pendente' AND (mp_id IS NOT NULL OR pix_mp_id IS NOT NULL) AND (conferido_em IS NULL OR conferido_em < datetime('now', '-5 minutes'))").all(s, slug);
     for (const c of pend) await conferir(c);
-    res.set("Cache-Control", "no-store").json({ cobrancas: db.prepare("SELECT * FROM sis_cobrancas WHERE sistema = ? AND slug = ? ORDER BY criado_em DESC LIMIT 24").all(s, slug), falta: faltaCob(local(s)[slug] || {}) });
+    for (const c of db.prepare("SELECT id FROM sis_cobrancas WHERE sistema = ? AND slug = ? AND token IS NULL AND status = 'pendente'").all(s, slug))
+      db.prepare("UPDATE sis_cobrancas SET token = ? WHERE id = ?").run(novoToken(), c.id);
+    const com = local(s)[slug] || {}, ac = com.aceite || null;
+    res.set("Cache-Control", "no-store").json({ cobrancas: db.prepare("SELECT * FROM sis_cobrancas WHERE sistema = ? AND slug = ? ORDER BY criado_em DESC LIMIT 24").all(s, slug), falta: faltaCob(com),
+      aceite: ac ? { ...ac, valido: ac.versao === versaoContrato(s, com, ctd()) } : null });
   });
 
   app.post("/api/sis/:sistema/clientes/:slug/cobranca", exigeLogin, exigeAdmin, async (req, res) => {
@@ -251,6 +266,8 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
     }
     return falhas ? `Cliente excluído, mas ${falhas} boleto(s) não foram cancelados no Mercado Pago. Cancele no painel do Mercado Pago.` : "";
   }
+
+  require("./sistemas-fatura")({ app, db, SISTEMAS, local, ctd, clienteRemoto, conferir, mpApi, mpLigado, hojeBR, cpfOk, txt, so, esc, CICLO, OBJETO, contratoPdf, versaoContrato, arquivoContrato });
 
   return { cobrar, pagamento, limpaCob, faltaCob, emailPronto, cancelaAbertas };
 };
