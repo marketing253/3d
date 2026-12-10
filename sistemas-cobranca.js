@@ -205,6 +205,8 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
     d.cnpj = so(d.cnpj);
     if (d.cnpj && !cnpjOk(d.cnpj)) return res.status(422).json({ erro: "CNPJ da 8ON inválido." });
     if (d.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(d.email)) return res.status(422).json({ erro: "E-mail inválido." });
+    const mp = String(b.multaPct ?? "").trim();
+    if (mp !== "") { const v = Number(mp.replace(",", ".")); if (!Number.isFinite(v) || v < 0 || v > 100) return res.status(422).json({ erro: "A multa precisa ficar entre 0 e 100%." }); d.multaPct = Math.round(v); }
     db.prepare("INSERT INTO sis_config (chave, valor) VALUES ('contratada', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor").run(JSON.stringify(d));
     res.json({ contratada: ctd() });
   });
@@ -239,7 +241,18 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
     catch (e) { falhou(res, e); }
   });
 
-  return { cobrar, pagamento, limpaCob, faltaCob, emailPronto };
+  // cliente excluído: cancela os boletos em aberto (no Mercado Pago também, para não serem pagos depois)
+  async function cancelaAbertas(s, slug) {
+    const abertas = db.prepare("SELECT * FROM sis_cobrancas WHERE sistema = ? AND slug = ? AND status = 'pendente'").all(s, slug);
+    let falhas = 0;
+    for (const c of abertas) {
+      if (c.mp_id && mpLigado()) { try { await mpApi("PUT", `/v1/payments/${encodeURIComponent(c.mp_id)}`, { status: "cancelled" }); } catch (e) { falhas++; console.error("[sis] cancelar boleto", e.message); } }
+      db.prepare("UPDATE sis_cobrancas SET status = 'cancelado', erro = 'Cliente excluído' WHERE id = ?").run(c.id);
+    }
+    return falhas ? `Cliente excluído, mas ${falhas} boleto(s) não foram cancelados no Mercado Pago. Cancele no painel do Mercado Pago.` : "";
+  }
+
+  return { cobrar, pagamento, limpaCob, faltaCob, emailPronto, cancelaAbertas };
 };
 module.exports.cnpjOk = cnpjOk;
 module.exports.cpfOk = cpfOk;

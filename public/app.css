@@ -1214,3 +1214,6 @@ details.mais .menu a:hover{background:var(--sunken)}
 .sis-ac{grid-template-columns:auto 1fr auto} .sis-ac b{font-family:var(--mono);word-break:break-all}
 .sis-senha{font-size:17px;letter-spacing:.04em}
 #sisDlg textarea{width:100%;font:13px/1.5 var(--mono);resize:vertical}
+
+/* Sistemas: excluir cliente */
+.sis-exc{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px}

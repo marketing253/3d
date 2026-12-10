@@ -87,12 +87,14 @@
         <button class="btn sm" type="button" data-a="status">${c.status === "ativo" ? "Suspender" : "Reativar"}</button>
         <button class="btn sm" type="button" data-a="senha">Nova senha</button>
         <a class="btn sm" href="${esc(s === "cipa" ? c.endereco + "/admin" : c.painel || c.endereco)}" target="_blank" rel="noopener">Abrir painel</a>
+        <button class="btn sm danger" type="button" data-a="excluir">Excluir</button>
       </div></article>`;
   }
 
   async function acao(s, c, a, b) {
     if (a === "editar") return abrirForm(s, c);
     if (a === "cobranca") return telaCobranca(s, c);
+    if (a === "excluir") return telaExcluir(s, c);
     if (a === "status" && !confirm(c.status === "ativo" ? `Suspender ${c.nome}? O sistema sai do ar para a empresa até você reativar.` : `Reativar ${c.nome}?`)) return;
     if (a === "senha" && !confirm(`Gerar uma senha nova para o administrador de ${c.nome}? A senha atual deixa de valer.`)) return;
     if (a === "renovar" && !confirm(`Renovar ${c.nome} por 12 meses? Fica ativo até ${dataBR(somaMeses(c.validade, 12))}.`)) return;
@@ -240,6 +242,47 @@
     });
   }
 
+  /* ---------- excluir cliente: duas etapas (aviso, depois digitar o endereço) ---------- */
+  function telaExcluir(s, c) {
+    const dlg = dlgSis(), n = c.numeros || {}, q = v => Number(v || 0).toLocaleString("pt-BR");
+    const dadosTxt = s === "cipa" ? `${q(n.eleitores)} eleitores, ${q(n.candidatos)} candidatos e os votos` : `${q(n.denuncias)} denúncias e ${q(n.usuarios)} usuários`;
+    const fecha = () => dlg.close();
+    // etapa 1: o que acontece
+    dlg.innerHTML = `<div class="stack" style="padding:22px;width:min(520px,100%);box-sizing:border-box">
+      <div><small class="note">Etapa 1 de 2</small><h2>Excluir ${esc(c.nome)}?</h2></div>
+      <ul class="sis-exc">
+        <li>${s === "cipa" ? "A urna" : "O canal"} em <b>${esc(String(c.endereco || "").replace(/^https?:\/\//, ""))}</b> sai do ar na hora.</li>
+        <li>Os dados (${dadosTxt}) saem do sistema e ficam guardados à parte no servidor.</li>
+        <li>Os boletos em aberto deste cliente são cancelados.</li>
+        <li>Os dados comerciais e de cobrança somem deste painel. O histórico de boletos pagos fica.</li>
+      </ul>
+      <p class="note" style="margin:0">Se a ideia é só parar o acesso por um tempo, use <b>Suspender</b>.</p>
+      <div class="row"><button class="btn danger" type="button" id="excSeg">Continuar</button><button class="btn sm" type="button" id="excNao">Cancelar</button></div></div>`;
+    if (!dlg.open) dlg.showModal();
+    dlg.querySelector("#excNao").onclick = fecha;
+    dlg.querySelector("#excSeg").onclick = () => {
+      // etapa 2: digitar o endereço do cliente
+      dlg.innerHTML = `<form class="stack" id="excF" style="padding:22px;width:min(520px,100%);box-sizing:border-box" autocomplete="off">
+        <div><small class="note">Etapa 2 de 2</small><h2>Confirme a exclusão</h2>
+        <p class="note">Para excluir <b>${esc(c.nome)}</b>, digite o endereço do cliente: <b class="sis-senha">${esc(c.slug)}</b></p></div>
+        <label class="f">Endereço do cliente<input id="excTxt" maxlength="40" spellcheck="false" autocapitalize="off" placeholder="${esc(c.slug)}"></label>
+        <div class="row"><button class="btn danger" type="submit" id="excOk" disabled>Excluir para sempre</button><button class="btn sm" type="button" id="excNao2">Cancelar</button></div></form>`;
+      const i = dlg.querySelector("#excTxt"), ok = dlg.querySelector("#excOk");
+      i.oninput = () => { ok.disabled = i.value.trim().toLowerCase() !== c.slug; };
+      dlg.querySelector("#excNao2").onclick = fecha;
+      dlg.querySelector("#excF").onsubmit = async ev => {
+        ev.preventDefault(); if (ok.disabled) return;
+        ok.disabled = true; ok.textContent = "Excluindo…";
+        try {
+          const r = await P().api("POST", `/api/sis/${s}/clientes/${encodeURIComponent(c.slug)}/excluir`, { confirma: i.value.trim().toLowerCase() });
+          fecha(); P().toast(r.aviso || `${c.nome} excluído.`, r.aviso ? 9000 : 4000);
+          await carregar(s, true);
+        } catch (e) { P().toast(e.message, 8000); ok.disabled = false; ok.textContent = "Excluir para sempre"; }
+      };
+      i.focus();
+    };
+  }
+
   /* ---------- dados da 8ON que vão no contrato ---------- */
   async function dadosOito(s) {
     const f = $("#sisForm-" + s);
@@ -255,12 +298,14 @@
         <label class="f">Cidade do foro<input id="ctdCidade" maxlength="80" value="${esc(C.cidade || "")}" placeholder="Curitiba/PR"></label>
         <label class="f">E-mail<input id="ctdEmail" type="email" maxlength="160" value="${esc(C.email || "")}"></label>
         <label class="f">Telefone<input id="ctdTel" maxlength="30" value="${esc(C.telefone || "")}"></label>
+        <label class="f">Multa por sair antes de 12 meses<span class="hint">% sobre as mensalidades que faltam (vazio = 50%)</span><input id="ctdMulta" inputmode="numeric" maxlength="3" value="${esc(C.multaPct ?? "")}" placeholder="50"></label>
       </div>
+      <p class="note" style="margin:0">Todo contrato tem prazo mínimo de 12 meses a partir do primeiro pagamento. A multa vale para a cobrança mensal; na anual e por eleição, o valor pago não é devolvido.</p>
       <div class="row"><button class="btn primary" type="submit">Salvar</button></div></form>`;
     $("#ctdFx").onclick = () => { f.innerHTML = ""; };
     $("#sisCtd").onsubmit = async ev => {
       ev.preventDefault();
-      try { await P().api("PUT", "/api/siscob/config", { razao: $("#ctdRazao").value, cnpj: $("#ctdCnpj").value, endereco: $("#ctdEnd").value, cidade: $("#ctdCidade").value, email: $("#ctdEmail").value, telefone: $("#ctdTel").value }); P().toast("Dados da 8ON salvos."); f.innerHTML = ""; }
+      try { await P().api("PUT", "/api/siscob/config", { razao: $("#ctdRazao").value, cnpj: $("#ctdCnpj").value, endereco: $("#ctdEnd").value, cidade: $("#ctdCidade").value, email: $("#ctdEmail").value, telefone: $("#ctdTel").value, multaPct: $("#ctdMulta").value }); P().toast("Dados da 8ON salvos."); f.innerHTML = ""; }
       catch (e) { P().toast(e.message, 6000); }
     };
     f.scrollIntoView({ block: "nearest" });

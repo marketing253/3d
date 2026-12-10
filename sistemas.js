@@ -142,5 +142,23 @@ module.exports = function instalar({ app, db, exigeLogin, exigeAdmin, mpApi, mpL
     try { res.json(await chamar(s, { acao: "senha", slug: txt(req.params.slug, 40) })); } catch (e) { falhou(res, e); }
   });
 
+  // excluir um cliente: só com o endereço (slug) digitado de novo, a segunda confirmação do painel.
+  // O sistema tira o cliente do ar e guarda os dados à parte; aqui somem os dados comerciais e os boletos em aberto são cancelados.
+  app.post("/api/sis/:sistema/clientes/:slug/excluir", exigeLogin, exigeAdmin, async (req, res) => {
+    const s = sistema(req, res); if (!s) return;
+    const slug = txt(req.params.slug, 40);
+    if (!SLUG_RE.test(slug)) return res.status(404).json({ erro: "Cliente não encontrado." });
+    if (txt(req.body?.confirma, 40).toLowerCase() !== slug) return res.status(422).json({ erro: `Para excluir, digite o endereço do cliente exatamente: ${slug}` });
+    try {
+      await chamar(s, { acao: "excluir", slug, confirma: slug });
+    } catch (e) {
+      if (/desconhecida/i.test(e.message)) e.message = `${SISTEMAS[s].nome} ainda não aceita exclusão pelo painel: atualize o sistema (falta a ação "excluir" na central).`;
+      return falhou(res, e);
+    }
+    db.prepare("DELETE FROM sis_clientes WHERE sistema = ? AND slug = ?").run(s, slug);
+    const aviso = await cob.cancelaAbertas(s, slug);
+    res.json({ ok: true, aviso });
+  });
+
   return { pagamento: cob.pagamento };
 };

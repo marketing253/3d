@@ -14,6 +14,13 @@ const docFmt = d => {
 const LINHA = "____________________";
 const CICLO = { mensal: ["mensal", "por mês", 1], anual: ["anual", "por ano", 12], evento: ["por eleição", "por eleição", 12] };
 
+const PRAZO_MINIMO = 12;   // meses de fidelidade em todos os contratos (Urna CIPA e Canal de Denúncia)
+const MULTA_PADRAO = 50;  // % sobre as mensalidades que faltam, se o cliente sair antes (muda em Sistemas → Dados da 8ON)
+const multaPct = ctd => { const v = Number(ctd?.multaPct); return Number.isFinite(v) && v >= 0 && v <= 100 && ctd?.multaPct !== "" && ctd?.multaPct != null ? Math.round(v) : MULTA_PADRAO; };
+const UNID = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "catorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove"];
+const DEZ = ["", "", "vinte", "trinta", "quarenta", "cinquenta", "sessenta", "setenta", "oitenta", "noventa"];
+const multaExtenso = n => n === 100 ? "cem" : n < 20 ? UNID[n] : DEZ[Math.floor(n / 10)] + (n % 10 ? " e " + UNID[n % 10] : "");
+
 const OBJETO = {
   cipa: {
     titulo: "CONTRATO DE LICENÇA DE USO DA URNA ELETRÔNICA DA CIPA",
@@ -73,9 +80,17 @@ function contratoPdf(s, cliente, com, ctd, hoje) {
     `O sistema é fornecido pela internet (software como serviço), hospedado pela CONTRATADA, no endereço ${cliente.endereco}, personalizado com o nome, a logo e as cores da CONTRATANTE.`,
     "A licença não transfere à CONTRATANTE a propriedade do sistema, do código-fonte ou das marcas da CONTRATADA.",
   ]);
-  cl("VIGÊNCIA E RENOVAÇÃO", [
-    `Este contrato vale a partir da data do pagamento da primeira cobrança, por períodos de ${meses} ${meses > 1 ? "meses" : "mês"}, renovados automaticamente pelo mesmo prazo enquanto as cobranças forem pagas.`,
-    "Qualquer parte pode encerrar o contrato com aviso por escrito (e-mail vale) de 30 dias, sem multa. Os valores do período já iniciado não são devolvidos.",
+  const multa = multaPct(ctd);
+  cl("VIGÊNCIA, PRAZO MÍNIMO E RENOVAÇÃO", [
+    `Este contrato vale a partir da data do pagamento da primeira cobrança, com prazo mínimo de ${PRAZO_MINIMO} (doze) meses.`,
+    `Terminado o prazo mínimo, o contrato renova automaticamente por períodos de ${meses} ${meses > 1 ? "meses" : "mês"} enquanto as cobranças forem pagas.`,
+    meses < PRAZO_MINIMO
+      ? (multa > 0
+        ? `Se a CONTRATANTE encerrar o contrato antes de completar o prazo mínimo, paga multa de ${multa}% (${multaExtenso(multa)} por cento) sobre a soma das mensalidades que faltarem para completar os ${PRAZO_MINIMO} meses, além das mensalidades já vencidas.`
+        : `Se a CONTRATANTE encerrar o contrato antes de completar o prazo mínimo, continua obrigada a pagar as mensalidades já vencidas, sem multa.`)
+      : "Se a CONTRATANTE encerrar o contrato antes de completar o prazo mínimo, os valores já pagos não são devolvidos.",
+    "Depois do prazo mínimo, qualquer parte pode encerrar o contrato com aviso por escrito (e-mail vale) de 30 dias, sem multa. Os valores do período já iniciado não são devolvidos.",
+    "A suspensão do acesso por falta de pagamento não encerra o contrato nem o prazo mínimo.",
   ]);
   cl("PREÇO E PAGAMENTO", [
     `Pela licença a CONTRATANTE paga ${brl(com.valor)} ${cicloTxt} (cobrança ${cicloNome}).`,
@@ -122,4 +137,4 @@ function contratoPdf(s, cliente, com, ctd, hoje) {
   return fim;
 }
 
-module.exports = { contratoPdf, docFmt, brl, CICLO, OBJETO };
+module.exports = { contratoPdf, docFmt, brl, CICLO, OBJETO, PRAZO_MINIMO, MULTA_PADRAO, multaPct };
