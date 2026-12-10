@@ -130,7 +130,7 @@ module.exports = function instalar({ app, db, exigeLogin, exigeAdmin, mpApi, mpL
       // "gerar cobrança": emite o boleto e manda o e-mail com o contrato logo depois de salvar
       let cobranca = null, aviso = "";
       if (b.gerarCobranca) {
-        try { ({ cobranca, aviso } = await cob.cobrar(s, d.cliente.slug, { enviar: true, contrato: b.contrato !== false, dias: b.dias, origem: `${req.protocol}://${req.get("host")}` })); }
+        try { ({ cobranca, aviso } = await cob.cobrar(s, d.cliente.slug, { enviar: b.enviarEmail !== false && cob.emailPronto(), contrato: b.contrato !== false, dias: b.dias, origem: `${req.protocol}://${req.get("host")}` })); }
         catch (e) { aviso = "Cliente salvo, mas o boleto não saiu: " + e.message; }
       }
       res.json({ cliente: { ...d.cliente, comercial }, acesso: d.acesso || null, cobranca, aviso });
