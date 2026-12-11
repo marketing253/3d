@@ -1,4 +1,4 @@
-/* Área "Sistemas" do painel: clientes da Urna CIPA e do Canal de Denúncia (sistemas.js no servidor).
+/* Área "Sistemas" do painel: clientes da Urna CIPA, do Canal de Denúncia e do SGI (sistemas.js no servidor).
    Cadastrar, liberar, suspender, renovar, nome, logo e cores, e mandar o acesso ao cliente.
    Usa só window.painel (api, toast, esc, brl). */
 (() => {
@@ -6,7 +6,18 @@
   const P = () => window.painel;
   const $ = s => document.querySelector(s);
   const esc = s => P().esc(s);
-  const ALVO = { "sis-cipa": ["cipa", "#sisCipa"], "sis-canal": ["canal", "#sisCanal"] };
+  const ALVO = { "sis-cipa": ["cipa", "#sisCipa"], "sis-canal": ["canal", "#sisCanal"], "sis-sgi": ["sgi", "#sisSgi"] };
+  // textos de cada sistema
+  const TX = {
+    cipa: { art: "a", ao: "à", doa: "da", sistema: "Urna Eletrônica da CIPA", oSis: "A urna", env: "CIPA_CENTRAL_CHAVE", ex: "https://cipa.8ondigital.com.br", cor: "#2f3a8f", cor2: "#d29500",
+      nota: "Cada empresa tem a urna dela, separada das outras, com o nome, a logo e as cores dela. O sistema é o mesmo para todos." },
+    canal: { art: "o", ao: "ao", doa: "do", sistema: "Canal de Denúncia", oSis: "O canal", env: "CANAL_CENTRAL_CHAVE", ex: "https://canal.8ondigital.com.br", cor: "#16224a",
+      nota: "Cada empresa tem o canal dela em /c/nome-da-empresa, com o nome, a logo e a cor dela. O sistema é o mesmo para todos." },
+    sgi: { art: "o", ao: "ao", doa: "do", sistema: "SGI (Sistema de Gestão Integrada)", oSis: "O SGI", env: "SGI_CENTRAL_CHAVE", ex: "https://sgi.8ondigital.com.br", cor: "#3b4192", cor2: "#d9a93f",
+      nota: "Cada empresa tem o SGI dela em /c/nome-da-empresa, com banco, documentos, nome, logo e cores dela. O sistema é o mesmo para todos." },
+  };
+  const temCor2 = s => s === "cipa" || s === "sgi";
+  const temAdmin = s => s === "canal" || s === "sgi";
   const dados = {};          // por sistema: resposta do servidor
   let aberto = null;          // aba aberta
   let editando = null;        // {sistema, cliente|null}
@@ -29,6 +40,7 @@
   function numeros(s, c) {
     const n = c.numeros || {};
     if (s === "cipa") return [[n.eleitores, "eleitores"], [n.votaram, "votaram"], [n.candidatos, "candidatos"]];
+    if (s === "sgi") return [[n.documentos, "documentos"], [n.ocorrencias_abertas, "ocorrências abertas"], [n.usuarios, "usuários"]];
     return [[n.denuncias, "denúncias"], [n.abertas, "em aberto"], [n.usuarios, "usuários"]];
   }
   const FASE = { preparacao: "Em preparação", aberta: "Votação aberta", encerrada: "Votação encerrada" };
@@ -51,9 +63,7 @@
     const receita = cl.filter(c => situacao(c)[1] !== "bad").reduce((a, c) => a + (c.comercial?.ciclo === "anual" ? (c.comercial.valor || 0) / 12 : c.comercial?.ciclo === "evento" ? 0 : (c.comercial?.valor || 0)), 0);
     const vencendo = cl.filter(c => situacao(c)[1] === "warn").length;
     box.innerHTML = `<div class="stack sis">
-      <div class="row spread"><div><h2>${esc(d.nome)}</h2><p class="note" style="margin:4px 0 0">${s === "cipa"
-        ? "Cada empresa tem a urna dela, separada das outras, com o nome, a logo e as cores dela. O sistema é o mesmo para todos."
-        : "Cada empresa tem o canal dela em /c/nome-da-empresa, com o nome, a logo e a cor dela. O sistema é o mesmo para todos."}</p></div>
+      <div class="row spread"><div><h2>${esc(d.nome)}</h2><p class="note" style="margin:4px 0 0">${TX[s].nota}</p></div>
         <div class="row"><button class="btn sm" type="button" data-acao="ctd">Dados da 8ON</button><button class="btn sm" type="button" data-acao="conexao">Conexão</button><button class="btn primary" type="button" data-acao="novo">+ Novo cliente</button></div></div>
       ${d.erro ? `<div class="warnbox">${esc(d.erro)}</div>` : ""}
       <div class="sis-kpis"><div class="card"><span>Clientes ativos</span><b>${ativos}</b></div><div class="card"><span>Receita por mês</span><b>${P().brl(receita)}</b></div><div class="card"><span>Vencendo em 30 dias</span><b>${vencendo}</b></div></div>
@@ -111,11 +121,10 @@
   }
 
   function telaConexao(s, d, primeira) {
-    const env = s === "cipa" ? "CIPA_CENTRAL_CHAVE" : "CANAL_CENTRAL_CHAVE";
-    const ex = s === "cipa" ? "https://cipa.8ondigital.com.br" : "https://canal.8ondigital.com.br";
+    const env = TX[s].env, ex = TX[s].ex;
     return `<form class="card stack" id="sisCx-${s}">
-      <div><h2>${(primeira ? "Ligar " : "Conexão com ") + (s === "cipa" ? "a " : "o ") + esc(d.nome)}</h2>
-      <p class="note">O painel conversa com o servidor do sistema por uma chave secreta. No EasyPanel, no serviço ${s === "cipa" ? "da" : "do"} ${esc(d.nome)}, crie a variável <b>${env}</b> com uma chave longa e cole a mesma chave aqui.</p></div>
+      <div><h2>${(primeira ? "Ligar " : "Conexão com ") + TX[s].art + " " + esc(d.nome)}</h2>
+      <p class="note">O painel conversa com o servidor do sistema por uma chave secreta. No EasyPanel, no serviço ${TX[s].doa} ${esc(d.nome)}, crie a variável <b>${env}</b> com uma chave longa e cole a mesma chave aqui.</p></div>
       <div class="fields">
         <label class="f wide2">Endereço do sistema<input id="sisCxUrl-${s}" required maxlength="200" placeholder="${ex}" value="${esc(d.conexao?.url || "")}"></label>
         <label class="f wide2">Chave${d.conexao?.temChave ? " (deixe em branco para manter a atual)" : ""}<input id="sisCxChave-${s}" maxlength="200" autocomplete="off" spellcheck="false" ${d.conexao?.temChave ? "" : "required"}></label>
@@ -152,17 +161,17 @@
         <label class="f wide2">Nome da empresa<input id="sfNome" required maxlength="120" value="${esc(c?.nome || "")}" placeholder="Ex.: Transvale Transportes"></label>
         <label class="f">Endereço<span class="hint">${s === "cipa" && base ? "fica " + esc(base) + "/c/nome" : "fica /c/nome"}</span><input id="sfSlug" required maxlength="40" pattern="[a-z0-9](?:[a-z0-9-]*[a-z0-9])?" value="${esc(c?.slug || "")}" ${novo ? "" : "readonly"} placeholder="transvale"></label>
         ${s === "cipa" ? `<label class="f">Domínio próprio (opcional)<span class="hint">ex.: cipa.empresa.com.br</span><input id="sfDom" maxlength="200" value="${esc((c?.dominios || []).join(" "))}"></label>` : ""}
-        <label class="f">Cor principal<input type="color" id="sfCor" value="${esc(/^#[0-9a-f]{6}$/i.test(c?.cor || "") ? c.cor : (s === "cipa" ? "#2f3a8f" : "#16224a"))}"></label>
-        ${s === "cipa" ? `<label class="f">Cor de destaque<input type="color" id="sfCor2" value="${esc(/^#[0-9a-f]{6}$/i.test(c?.cor2 || "") ? c.cor2 : "#d29500")}"></label>` : ""}
+        <label class="f">Cor principal<input type="color" id="sfCor" value="${esc(/^#[0-9a-f]{6}$/i.test(c?.cor || "") ? c.cor : TX[s].cor)}"></label>
+        ${temCor2(s) ? `<label class="f">Cor de destaque<input type="color" id="sfCor2" value="${esc(/^#[0-9a-f]{6}$/i.test(c?.cor2 || "") ? c.cor2 : TX[s].cor2)}"></label>` : ""}
         <label class="f wide2">Logo<span class="hint">PNG, JPG, WebP ou SVG</span><span class="sis-logo"><input type="file" id="sfLogo" accept="image/png,image/jpeg,image/webp,image/svg+xml">${c?.logo ? '<label class="chk"><input type="checkbox" id="sfSemLogo"> Tirar a logo atual</label>' : ""}<img id="sfLogoPrev" alt="" hidden></span></label>
         <label class="f">Liberado até<span class="hint">vazio = sem prazo</span><input type="date" id="sfVal" value="${esc(c?.validade || (novo ? somaMeses("", 12) : ""))}"></label>
         <label class="f">Situação<select id="sfStatus"><option value="ativo"${c?.status !== "suspenso" ? " selected" : ""}>Ativo</option><option value="suspenso"${c?.status === "suspenso" ? " selected" : ""}>Suspenso</option></select></label>
-        ${s === "canal" && novo ? `<label class="f">Nome do administrador<input id="sfAdmNome" required maxlength="120" placeholder="Pessoa do RH ou compliance"></label>
+        ${temAdmin(s) && novo ? `<label class="f">Nome do administrador<input id="sfAdmNome" required maxlength="120" placeholder="${s === "sgi" ? "Pessoa da Qualidade" : "Pessoa do RH ou compliance"}"></label>
         <label class="f">E-mail do administrador<input id="sfAdmEmail" type="email" required maxlength="160"></label>` : ""}
         <label class="f">Contato na empresa<input id="sfContato" maxlength="160" value="${esc(com.contato || "")}"></label>
         <label class="f">WhatsApp do contato<input id="sfZap" type="tel" maxlength="30" value="${esc(com.whatsapp || "")}" placeholder="41 99999-9999"></label>
         <label class="f">Valor (R$)<input id="sfValor" inputmode="decimal" maxlength="12" value="${com.valor ? String(com.valor).replace(".", ",") : ""}"></label>
-        <label class="f">Cobrança<select id="sfCiclo">${[["mensal", "Por mês"], ["anual", "Por ano"], ["evento", "Por eleição"]].map(([v, n]) => `<option value="${v}"${(com.ciclo || "mensal") === v ? " selected" : ""}>${n}</option>`).join("")}</select></label>
+        <label class="f">Cobrança<select id="sfCiclo">${[["mensal", "Por mês"], ["anual", "Por ano"], ["evento", "Por eleição"]].filter(([v]) => v !== "evento" || s !== "sgi" || com.ciclo === "evento").map(([v, n]) => `<option value="${v}"${(com.ciclo || "mensal") === v ? " selected" : ""}>${n}</option>`).join("")}</select></label>
         <div class="f wide sis-sep"><b>Cobrança e contrato</b><span class="hint">Dados do pagador do boleto (o Mercado Pago exige) e do contrato.</span></div>
         <label class="f wide2">Razão social<input id="sfRazao" maxlength="160" value="${esc(com.razao || "")}" placeholder="Transvale Transportes Ltda"></label>
         <label class="f">CNPJ<input id="sfDoc" inputmode="numeric" maxlength="20" value="${esc(fmtDoc(com.doc))}" placeholder="00.000.000/0000-00"></label>
@@ -250,7 +259,7 @@
   /* cobrança pronta, ali mesmo: link do cliente (contrato + Pix ou boleto), boleto e linha digitável */
   function telaBoleto(s, c, b) {
     const dlg = dlgSis(), com = c.comercial || {}, tel = zap(com.whatsapp);
-    const sistema = s === "cipa" ? "da Urna Eletrônica da CIPA" : "do Canal de Denúncia";
+    const sistema = TX[s].doa + " " + TX[s].sistema;
     const link = b.token ? `${location.origin}/fatura/${b.token}` : "";
     const msg = `Olá${com.contato ? ", " + com.contato.split(" ")[0] : ""}! Segue a cobrança da licença ${sistema} da ${com.razao || c.nome}.\n\n` +
       `Valor: ${P().brl(b.valor)}\nVencimento: ${dataBR(b.vencimento)}\n\n` +
@@ -277,13 +286,15 @@
   /* ---------- excluir cliente: duas etapas (aviso, depois digitar o endereço) ---------- */
   function telaExcluir(s, c) {
     const dlg = dlgSis(), n = c.numeros || {}, q = v => Number(v || 0).toLocaleString("pt-BR");
-    const dadosTxt = s === "cipa" ? `${q(n.eleitores)} eleitores, ${q(n.candidatos)} candidatos e os votos` : `${q(n.denuncias)} denúncias e ${q(n.usuarios)} usuários`;
+    const dadosTxt = s === "cipa" ? `${q(n.eleitores)} eleitores, ${q(n.candidatos)} candidatos e os votos`
+      : s === "sgi" ? `${q(n.documentos)} documentos vigentes, ${q(n.ocorrencias_abertas)} ocorrências abertas, ${q(n.usuarios)} usuários e os arquivos`
+      : `${q(n.denuncias)} denúncias e ${q(n.usuarios)} usuários`;
     const fecha = () => dlg.close();
     // etapa 1: o que acontece
     dlg.innerHTML = `<div class="stack" style="padding:22px;width:min(520px,100%);box-sizing:border-box">
       <div><small class="note">Etapa 1 de 2</small><h2>Excluir ${esc(c.nome)}?</h2></div>
       <ul class="sis-exc">
-        <li>${s === "cipa" ? "A urna" : "O canal"} em <b>${esc(String(c.endereco || "").replace(/^https?:\/\//, ""))}</b> sai do ar na hora.</li>
+        <li>${TX[s].oSis} em <b>${esc(String(c.endereco || "").replace(/^https?:\/\//, ""))}</b> sai do ar na hora.</li>
         <li>Os dados (${dadosTxt}) saem do sistema e ficam guardados à parte no servidor.</li>
         <li>Os boletos em aberto deste cliente são cancelados.</li>
         <li>Os dados comerciais e de cobrança somem deste painel. O histórico de boletos pagos fica.</li>
@@ -321,7 +332,7 @@
     let cfg; try { cfg = await P().api("GET", "/api/siscob/config"); } catch (e) { return P().toast(e.message, 5000); }
     const C = cfg.contratada || {};
     f.innerHTML = `<form class="card stack" id="sisCtd">
-      <div class="row spread"><div><h2>Dados da 8ON no contrato</h2><p class="note" style="margin:4px 0 0">Aparecem como CONTRATADA nos contratos da Urna e do Canal e no rodapé do e-mail do boleto.</p></div><button class="btn sm" type="button" id="ctdFx">Fechar</button></div>
+      <div class="row spread"><div><h2>Dados da 8ON no contrato</h2><p class="note" style="margin:4px 0 0">Aparecem como CONTRATADA nos contratos da Urna, do Canal e do SGI e no rodapé do e-mail do boleto.</p></div><button class="btn sm" type="button" id="ctdFx">Fechar</button></div>
       <div class="row" style="gap:8px"><span class="pill ${cfg.mp ? "good" : "bad"}">Mercado Pago ${cfg.mp ? "ligado" : "desligado"}</span><span class="pill ${cfg.email ? "good" : "bad"}">E-mail ${cfg.email ? "configurado" : "sem SMTP"}</span></div>
       <div class="fields">
         <label class="f wide2">Razão social<input id="ctdRazao" maxlength="160" value="${esc(C.razao || "")}"></label>
@@ -371,8 +382,9 @@
     const { s, c } = editando, b = ev.target.querySelector('[type="submit"]');
     const corpo = { slug: $("#sfSlug").value.trim().toLowerCase(), nome: $("#sfNome").value.trim(), cor: $("#sfCor").value, validade: $("#sfVal").value, status: $("#sfStatus").value,
       contato: $("#sfContato").value, whatsapp: $("#sfZap").value, valor: $("#sfValor").value || "0", ciclo: $("#sfCiclo").value, obs: $("#sfObs").value };
-    if (s === "cipa") { corpo.cor2 = $("#sfCor2").value; corpo.dominios = $("#sfDom").value; }
-    if (s === "canal" && !c) corpo.admin = { nome: $("#sfAdmNome").value, email: $("#sfAdmEmail").value };
+    if (temCor2(s)) corpo.cor2 = $("#sfCor2").value;
+    if (s === "cipa") corpo.dominios = $("#sfDom").value;
+    if (temAdmin(s) && !c) corpo.admin = { nome: $("#sfAdmNome").value, email: $("#sfAdmEmail").value };
     Object.assign(corpo, { razao: $("#sfRazao").value, doc: $("#sfDoc").value, emailCob: $("#sfEmailCob").value, cep: $("#sfCep").value, rua: $("#sfRua").value,
       numero: $("#sfNum").value, bairro: $("#sfBairro").value, cidade: $("#sfCidade").value, uf: $("#sfUf").value, gerarCobranca: $("#sfCobrar").checked });
     if ($("#sfSemLogo")?.checked) corpo.logo = ""; else if (logoNova !== undefined) corpo.logo = logoNova;
@@ -391,10 +403,12 @@
   /* ---------- acesso do cliente: mostrado uma vez, com a mensagem pronta ---------- */
   function mostraAcesso(s, c, ac, novo, boleto) {
     const painel = s === "cipa" ? c.endereco + "/admin" : (c.painel || c.endereco);
-    const [ao, doa, sistema] = s === "cipa" ? ["à", "da", "Urna Eletrônica da CIPA"] : ["ao", "do", "Canal de Denúncia"];
+    const { ao, doa, sistema } = TX[s];
     const msg = `Olá! ${novo ? `Seu acesso ${ao} ${sistema} da ${c.nome} está liberado.` : `Segue a nova senha ${doa} ${sistema} da ${c.nome}.`}\n\n` +
       `Painel: ${painel}\nUsuário: ${ac.usuario}\nSenha: ${ac.senha}\n\n` +
-      (s === "cipa" ? `Endereço para os colaboradores votarem: ${c.endereco}\n\nNo primeiro acesso, troque a senha em Configuração.` : `Link do canal para divulgar: ${c.endereco}\n\nNo primeiro acesso o sistema pede uma senha nova.`) +
+      (s === "cipa" ? `Endereço para os colaboradores votarem: ${c.endereco}\n\nNo primeiro acesso, troque a senha em Configuração.`
+        : s === "sgi" ? `No primeiro acesso o sistema pede uma senha nova. Depois, em Configurações, cadastre os usuários da empresa: cada um recebe o acesso por e-mail.`
+        : `Link do canal para divulgar: ${c.endereco}\n\nNo primeiro acesso o sistema pede uma senha nova.`) +
       `\n\nQualquer dúvida, fale com a 8ON.`;
     const dlg = dlgSis();
     const tel = zap(c.comercial?.whatsapp);

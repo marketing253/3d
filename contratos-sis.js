@@ -1,4 +1,4 @@
-// Contratos dos sistemas vendidos pela 8ON (Urna CIPA e Canal de Denúncia) em PDF.
+// Contratos dos sistemas vendidos pela 8ON (Urna CIPA, Canal de Denúncia e SGI) em PDF.
 // Texto-modelo de licença de uso (SaaS); os dados da 8ON vêm de Sistemas → Dados da 8ON no painel.
 // Revise com o seu contador ou advogado antes de usar em escala.
 const PDFDocument = require("pdfkit");
@@ -15,7 +15,7 @@ const docFmt = d => {
 const LINHA = "____________________";
 const CICLO = { mensal: ["mensal", "por mês", 1], anual: ["anual", "por ano", 12], evento: ["por eleição", "por eleição", 12] };
 
-const PRAZO_MINIMO = 12;   // meses de fidelidade em todos os contratos (Urna CIPA e Canal de Denúncia)
+const PRAZO_MINIMO = 12;   // meses de fidelidade em todos os contratos (Urna CIPA, Canal de Denúncia e SGI)
 const MULTA_PADRAO = 50;  // % sobre as mensalidades que faltam, se o cliente sair antes (muda em Sistemas → Dados da 8ON)
 const multaPct = ctd => { const v = Number(ctd?.multaPct); return Number.isFinite(v) && v >= 0 && v <= 100 && ctd?.multaPct !== "" && ctd?.multaPct != null ? Math.round(v) : MULTA_PADRAO; };
 const UNID = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze", "treze", "catorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove"];
@@ -43,10 +43,21 @@ const OBJETO = {
       "O sistema preserva o anonimato de quem escolher não se identificar. A CONTRATANTE se compromete a não tentar identificar denunciantes anônimos e a não praticar retaliação.",
     ],
   },
+  sgi: {
+    titulo: "CONTRATO DE LICENÇA DE USO DO SISTEMA DE GESTÃO INTEGRADA (SGI)",
+    nome: "Sistema de Gestão Integrada (SGI)", art: "do",
+    descricao: "sistema on-line de apoio à gestão da qualidade, da saúde e segurança no trabalho e do meio ambiente, com controle de documentos (lista mestra, revisões, aprovação e ciência de leitura), registro e tratamento de não conformidades e reclamações, planos de ação, indicadores com metas, auditorias, agenda, riscos e oportunidades, fornecedores e mapa de processos",
+    especificas: [
+      "A gestão do sistema de gestão da CONTRATANTE (política, objetivos, processos, análise crítica, auditorias e tratamento das não conformidades) e a eventual certificação em normas como ISO 9001, ISO 14001, ISO 45001 ou ISO 39001 são de responsabilidade exclusiva da CONTRATANTE. A CONTRATADA fornece a ferramenta e não garante a obtenção nem a manutenção de certificação.",
+      "O conteúdo cadastrado no sistema (documentos, registros, indicadores, evidências e anexos) é da CONTRATANTE, que responde pela sua exatidão, pela sua aprovação e pelo controle de quem tem acesso a cada informação.",
+      "A CONTRATADA não acessa os documentos e registros da CONTRATANTE, salvo por pedido expresso da CONTRATANTE para suporte técnico ou por ordem judicial.",
+      "O espaço para arquivos é de uso razoável para documentos do sistema de gestão. Volumes muito acima do comum (por exemplo, vídeos em grande quantidade) podem ser objeto de ajuste de valor, combinado previamente com a CONTRATANTE.",
+    ],
+  },
 };
 
 /**
- * @param {"cipa"|"canal"} s
+ * @param {"cipa"|"canal"|"sgi"} s
  * @param {{nome:string, endereco:string, slug:string}} cliente  dados do sistema
  * @param {object} com  dados comerciais e de cobrança (razao, doc, emailCob, cep, rua, numero, bairro, cidade, uf, valor, ciclo)
  * @param {object} ctd  dados da 8ON (razao, cnpj, endereco, cidade, email, telefone)

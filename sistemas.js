@@ -1,10 +1,11 @@
-// Sistemas vendidos pela 8ON (Urna CIPA e Canal de Denúncia): cadastrar o cliente, liberar, suspender,
+// Sistemas vendidos pela 8ON (Urna CIPA, Canal de Denúncia e SGI): cadastrar o cliente, liberar, suspender,
 // renovar, trocar nome, logo e cores e gerar a senha do administrador. Módulo separado do precificador.
 // Quem guarda e aplica a licença é cada sistema (rota /central dele, com a chave); aqui ficam a ligação
 // e os dados comerciais de cada cliente (contato, valor, observações). Só administradores.
 const SISTEMAS = {
   cipa: { nome: "Urna CIPA", rota: "/central.php", envUrl: "CIPA_URL", envChave: "CIPA_CHAVE" },
   canal: { nome: "Canal de Denúncia", rota: "/central", envUrl: "CANAL_URL", envChave: "CANAL_CHAVE" },
+  sgi: { nome: "SGI", rota: "/central.php", envUrl: "SGI_URL", envChave: "SGI_CHAVE" },
 };
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 
@@ -56,7 +57,8 @@ module.exports = function instalar({ app, db, exigeLogin, exigeAdmin, mpApi, mpL
     const o = {};
     for (const k of ["nome", "status", "validade", "cor", "logo"]) if (b[k] !== undefined) o[k] = b[k];
     if (s === "cipa") { if (b.cor2 !== undefined) o.cor2 = b.cor2; if (b.dominios !== undefined) o.dominios = String(b.dominios).split(/[\s,;]+/).filter(Boolean); }
-    if (s === "canal" && b.admin) o.admin = { nome: txt(b.admin.nome, 120), email: txt(b.admin.email, 160) };
+    if (s === "sgi" && b.cor2 !== undefined) o.cor2 = b.cor2;
+    if ((s === "canal" || s === "sgi") && b.admin) o.admin = { nome: txt(b.admin.nome, 120), email: txt(b.admin.email, 160) };
     return o;
   }
   // nova validade: soma meses a partir do maior entre hoje e a validade atual
@@ -84,7 +86,7 @@ module.exports = function instalar({ app, db, exigeLogin, exigeAdmin, mpApi, mpL
   });
 
   // logo do cliente para o cartão (buscada no próprio sistema: a página do painel só carrega imagens daqui)
-  const LOGO_CAMINHO = { cipa: "logo-cliente", canal: "logo" };
+  const LOGO_CAMINHO = { cipa: "logo-cliente", canal: "logo", sgi: "logo-cliente" };
   app.get("/api/sis/:sistema/logo/:slug", exigeLogin, exigeAdmin, async (req, res) => {
     const s = sistema(req, res); if (!s) return;
     const slug = String(req.params.slug || "");

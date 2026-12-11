@@ -1,4 +1,4 @@
-// Cobrança dos clientes da Urna CIPA e do Canal de Denúncia: boleto no Mercado Pago, e-mail com o boleto
+// Cobrança dos clientes da Urna CIPA, do Canal de Denúncia e do SGI: boleto no Mercado Pago, e-mail com o boleto
 // e o contrato em PDF, e renovação automática da licença quando o pagamento é confirmado
 // (pelo webhook do Mercado Pago e, de reserva, conferindo os boletos em aberto de tempos em tempos).
 const crypto = require("crypto");
@@ -80,7 +80,7 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
     if (!c) { const e = new Error("Cliente não encontrado no sistema."); e.status = 404; throw e; }
     return c;
   }
-  const arquivoContrato = (s, slug) => `Contrato-${s === "cipa" ? "Urna-CIPA" : "Canal-de-Denuncia"}-${slug}.pdf`;
+  const arquivoContrato = (s, slug) => `Contrato-${{ cipa: "Urna-CIPA", canal: "Canal-de-Denuncia", sgi: "SGI" }[s] || s}-${slug}.pdf`;
 
   // e-mail com o boleto (e o contrato anexo)
   async function enviaBoleto(s, cli, com, cob, comContrato) {
@@ -165,7 +165,7 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
 
   // pagamento lido de novo na API do Mercado Pago (nunca confia só no aviso)
   async function aplicaPagamento(p) {
-    const m = /^sis:(cipa|canal):([a-z0-9-]{1,40}):([0-9a-f-]{36})$/.exec(p?.external_reference || "");
+    const m = /^sis:(cipa|canal|sgi):([a-z0-9-]{1,40}):([0-9a-f-]{36})$/.exec(p?.external_reference || "");
     if (!m) return false;
     const [, s, slug, id] = m;
     const cob = db.prepare("SELECT * FROM sis_cobrancas WHERE id = ? AND sistema = ? AND slug = ?").get(id, s, slug);

@@ -1,4 +1,4 @@
-// Página do cliente para cada cobrança dos sistemas (Urna CIPA e Canal de Denúncia): /fatura/<token>.
+// Página do cliente para cada cobrança dos sistemas (Urna CIPA, Canal de Denúncia e SGI): /fatura/<token>.
 // 1) o cliente lê o resumo do contrato e aceita on-line (nome, CPF, cargo, data, hora, IP e navegador ficam registrados);
 // 2) depois escolhe Pix (gerado na hora no Mercado Pago, confirma sozinho) ou o boleto já emitido.
 // O aceite fica nos dados comerciais do cliente (sis_clientes.dados.aceite) e só vale para a versão do contrato

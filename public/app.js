@@ -106,6 +106,7 @@ const GRUPOS={hoje:["Hoje",[["hoje","Hoje"]]],
   paginas:["Links",[["paginas","Páginas"],["qrcodes","QR codes"]]],
   "sis-cipa":["Urna CIPA",[["sis-cipa","Urna CIPA"]]],
   "sis-canal":["Canal de Denúncia",[["sis-canal","Canal de Denúncia"]]],
+  "sis-sgi":["SGI",[["sis-sgi","SGI"]]],
   config:["Ajustes",[["config","Custos e loja"],["usuarios","Usuários"],["conta","Minha conta"]]]};
 const grupoDe=t=>Object.keys(GRUPOS).find(g=>GRUPOS[g][1].some(x=>x[0]===t))||"hoje";
 function renderSubnav(t){
@@ -119,7 +120,7 @@ function setTab(t){
   const g=grupoDe(t);
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected",String(b.dataset.tab===g)));
   renderSubnav(t);
-  ["hoje","produtos","pedidos","orcamento","clientes","fila","estoque","manutencao","compras","financeiro","novo","tendencias","kits","config","usuarios","conta","proposta","paginas","qrcodes","sis-cipa","sis-canal"].forEach(x=>{$("#p-"+x).hidden=x!==t});
+  ["hoje","produtos","pedidos","orcamento","clientes","fila","estoque","manutencao","compras","financeiro","novo","tendencias","kits","config","usuarios","conta","proposta","paginas","qrcodes","sis-cipa","sis-canal","sis-sgi"].forEach(x=>{$("#p-"+x).hidden=x!==t});
   try{localStorage.setItem("prec3d.tab",t)}catch(e){}
   $("#pageTitle").textContent=t==="proposta"?"Proposta comercial":GRUPOS[g][0];
   document.body.classList.remove("navopen"); $("#menuBtn").setAttribute("aria-expanded","false");
@@ -139,7 +140,7 @@ function setTab(t){
   if(t==="manutencao"){ renderManutencao(); carregaPedidos(); carregaImpressoes() }
   if(t==="kits"){ renderKits(); if(!pedCarregado) carregaPedidos() }
   if(t==="paginas"||t==="qrcodes") window.lkPainel?.abrir(t); // área Links (links-painel.js)
-  if(t==="sis-cipa"||t==="sis-canal") window.sisPainel?.abrir(t); // área Sistemas (sistemas-painel.js)
+  if(t==="sis-cipa"||t==="sis-canal"||t==="sis-sgi") window.sisPainel?.abrir(t); // área Sistemas (sistemas-painel.js)
   window.scrollTo({top:0});
 }
 $("#subnav").addEventListener("click",e=>{const b=e.target.closest("[data-sub]"); if(b) $("#tab-"+b.dataset.sub)?.click()});
@@ -3066,7 +3067,7 @@ async function showApp(){
   $("#authScreen").hidden=true; $("#appScreen").hidden=false;
   document.body.classList.toggle("ro",!podeEditar());
   $("#tab-usuarios").hidden=me.papel!=="admin";
-  $("#tab-sis-cipa").hidden=$("#tab-sis-canal").hidden=me.papel!=="admin"; // sistemas vendidos: só administrador
+  $("#tab-sis-cipa").hidden=$("#tab-sis-canal").hidden=$("#tab-sis-sgi").hidden=me.papel!=="admin"; // sistemas vendidos: só administrador
   renderUserChip();
   let t=null; try{t=localStorage.getItem("prec3d.tab")}catch(e){}
   $("#bkCard").hidden=me.papel!=="admin";
