@@ -59,6 +59,14 @@ class SqliteStore extends session.Store {
 
 const app = express();
 app.disable("x-powered-by");
+// O Express 4 não trata erro de rota async: sem isto, um pedido malformado encerraria o servidor inteiro.
+// Toda rota async registrada em app (aqui e nos módulos) passa o erro para o tratador do fim do arquivo.
+for (const m of ["get", "post", "put", "patch", "delete", "use"]) {
+  const registra = app[m].bind(app);
+  app[m] = (...a) => registra(...a.map(f => typeof f === "function" && f.constructor.name === "AsyncFunction" ? (req, res, next) => f(req, res, next).catch(next) : f));
+}
+// tarefas em segundo plano (avisos, conferências): registra o erro e segue no ar
+process.on("unhandledRejection", e => console.error("[erro em segundo plano]", e));
 app.set("trust proxy", 1); // atrás do nginx
 
 // Cartão pelo Mercado Pago: o formulário (Card Payment Brick) vem dos domínios deles, só quando MP_PUBLIC_KEY existe.
@@ -256,6 +264,12 @@ app.get("/api/config", exigeLogin, (req, res) => {
 app.put("/api/config", exigeLogin, exigeEdicao, (req, res) => {
   const c = req.body;
   if (!c || typeof c !== "object" || !Array.isArray(c.filamentos) || !Array.isArray(c.canais)) return res.status(400).json({ erro: "Configuração inválida." });
+  // a chave que recebe o dinheiro só muda pelas mãos do administrador; o resto que o editor salvou vale
+  if (req.usuario.papel !== "admin") {
+    const loja = lojaConfig();
+    c.loja = c.loja && typeof c.loja === "object" ? c.loja : {};
+    for (const k of ["pixChave", "pixNome", "pixCidade"]) if (loja[k] === undefined) delete c.loja[k]; else c.loja[k] = loja[k];
+  }
   db.prepare("INSERT INTO config (id, dados) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET dados = excluded.dados, atualizado_em = datetime('now')").run(JSON.stringify(c));
   res.json({ ok: true });
 });
@@ -846,8 +860,17 @@ app.put("/api/pedidos/:id", exigeLogin, exigeEdicao, (req, res) => {
   if (ant.artes) v.artes = ant.artes; // versões da arte enviadas para aprovação
   if (ant.pagInformado) v.pagInformado = ant.pagInformado; // cliente avisou que pagou a entrada
   if (ant.pagarTudo) v.pagarTudo = true; // cliente escolheu pagar 100% ao aprovar
-  for (const k of ["mp", "mpPagos", "mpPagamentos", "mpAbertos", "avisosPag", "entrega", "lembretesPix", "previa", "avaliacao"]) if (ant[k]) v[k] = ant[k]; // cobrança, pagamentos e avisos do Mercado Pago
+  for (const k of ["mp", "mpPagos", "mpPagamentos", "mpAbertos", "avisosPag", "entrega", "lembretesPix", "previa", "avaliacao", "cartaoAnalise"]) if (ant[k]) v[k] = ant[k]; // cobrança, pagamentos e avisos do Mercado Pago
   if (ant.fluxo) v.fluxo = ant.fluxo;
+  // O painel manda o sinal e as taxas de quando o pedido foi aberto: só a diferença digitada é aplicada sobre o valor
+  // de agora. Assim um pagamento que caiu com o formulário aberto não é apagado ao salvar.
+  for (const [k, base] of [["sinal", req.body.sinalBase], ["taxas", req.body.taxasBase]]) {
+    if (base != null && base !== "" && Number.isFinite(Number(base))) v[k] = n(Math.max(0, n(ant[k]) + n(v[k]) - n(base)));
+    else { // painel antigo ainda aberto: nunca fica abaixo do que o Mercado Pago confirmou
+      const mp = (ant.mpPagamentos || []).filter(x => !x.estornado).reduce((s, x) => s + n(k === "sinal" ? x.somado ?? x.valor : x.taxa), 0);
+      v[k] = n(Math.max(v[k], mp));
+    }
+  }
   db.transaction(() => {
     db.prepare("UPDATE pedidos SET dados = ?, prazo = ?, atualizado_em = datetime('now') WHERE id = ?").run(JSON.stringify(v), v.prazo, req.params.id);
     sincronizaSinal(req.params.id, req.usuario.id);
@@ -863,7 +886,7 @@ app.post("/api/pedidos/:id/status", exigeLogin, exigeEdicao, (req, res) => {
   const et = etapaDe(r.status, p);
   if (["imprimindo", "pronto", "entregue"].includes(novo) && ["pagamento", "arte"].includes(et))
     return res.status(409).json({ erro: FALTA_ETAPA[et] + " Depois disso o pedido segue para a produção." });
-  const avisos = [];
+  const avisos = []; let fechar = [];
   db.transaction(() => {
     const ordem = s => STATUS_PEDIDO.indexOf(s);
     // chegou em "pronto" (ou além): baixa filamento das peças impressas, uma vez só
@@ -907,12 +930,15 @@ app.post("/api/pedidos/:id/status", exigeLogin, exigeEdicao, (req, res) => {
       avisos.push("As vendas deste pedido foram retiradas do financeiro.");
     }
     db.prepare("UPDATE pedidos SET status = ?, atualizado_em = datetime('now') WHERE id = ?").run(novo, r.id);
+    if (novo === "cancelado") { fechar = mpAbertasDe(p); if (p.mp?.status === "pending") p.mp.status = "cancelled"; p.mpAbertos = []; delete p.cartaoAnalise; salvaDados(r.id, p); }
   })();
+  mpCancela(fechar); // o Pix que o cliente copiou deixa de valer
   res.json({ pedido: linhaPedido(db.prepare("SELECT * FROM pedidos WHERE id = ?").get(r.id)), avisos });
 });
 app.delete("/api/pedidos/:id", exigeLogin, exigeEdicao, (req, res) => {
-  const r = db.prepare("SELECT status FROM pedidos WHERE id = ?").get(req.params.id);
+  const r = db.prepare("SELECT status, dados FROM pedidos WHERE id = ?").get(req.params.id);
   if (!r) return res.status(404).json({ erro: "Pedido não encontrado." });
+  const fechar = mpAbertasDe(JSON.parse(r.dados));
   // pedido apagado (inclusive entregue): saem junto as vendas e o sinal dele no Financeiro
   db.transaction(() => {
     db.prepare("DELETE FROM pedidos WHERE id = ?").run(req.params.id);
@@ -920,6 +946,7 @@ app.delete("/api/pedidos/:id", exigeLogin, exigeEdicao, (req, res) => {
     db.prepare("DELETE FROM lancamentos WHERE pedido_id = ?").run(req.params.id);
     db.prepare("DELETE FROM vendas WHERE pedido_id = ?").run(req.params.id);
   })();
+  mpCancela(fechar);
   res.json({ ok: true });
 });
 app.post("/api/pedidos/:id/confirmar-entrada", exigeLogin, exigeEdicao, (req, res) => {
@@ -1452,6 +1479,7 @@ app.post("/api/publico/pedido", limitePedidoPublico, async (req, res) => {
   const kits = new Map(kitsPublicos(prods).map(k => [k.id, k]));
   let semCor = "";
   const itens = (Array.isArray(b.itens) ? b.itens : []).slice(0, 30).map(i => {
+    if (!i || typeof i !== "object") return null;
     const q = Math.round(Number(i.q) || 0);
     if (q < 1 || q > 999) return null;
     if (i.kit) {
@@ -1711,6 +1739,7 @@ function pushAviso(numero, pedidoId, a) {
     "arte-ok": `🎨 Pedido #${numero}: arte aprovada`, "arte-ajuste": `✏️ Pedido #${numero}: cliente pediu ajuste na arte` }[a.tipo];
   if (extra) return notifica({ titulo: extra, corpo: [a.texto, a.cliente].filter(Boolean).join(" · "), url: "/admin?pedido=" + encodeURIComponent(pedidoId), tag: a.tipo + "-" + pedidoId });
   const titulo = a.tipo === "novo" ? `🛒 Novo pedido #${numero} pelo catálogo` : a.tipo === "pago" ? `💰 Pedido #${numero} pago`
+    : a.tipo === "pago-cancelado" ? `⚠️ Pedido #${numero} está cancelado, mas foi pago`
     : a.tipo === "contestado" ? `⚠️ Pedido #${numero}: pagamento contestado` : `↩️ Pedido #${numero}: pagamento estornado`;
   const corpo = [brlS(a.valor) + (a.forma ? " via " + a.forma : ""), a.cliente].filter(Boolean).join(" · ");
   notifica({ titulo, corpo, url: "/admin?pedido=" + encodeURIComponent(pedidoId), tag: a.tipo + "-" + pedidoId });
@@ -1965,7 +1994,7 @@ async function mpApi(metodo, caminho, corpo) {
     body: corpo ? JSON.stringify(corpo) : undefined,
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`Mercado Pago ${r.status}: ${j.message || j.errors?.[0]?.message || j.error || "erro"}`);
+  if (!r.ok) throw Object.assign(new Error(`Mercado Pago ${r.status}: ${j.message || j.errors?.[0]?.message || j.error || "erro"}`), { recusado: r.status >= 400 && r.status < 500 });
   return j;
 }
 // Forma de pagamento da order, para mostrar no pedido ("Pix", "Cartão 3x").
@@ -1977,12 +2006,33 @@ function mpForma(o) {
 }
 // Aviso para o painel (pagamento recebido ou estornado); guarda só os últimos 5 por pedido.
 function avisoPag(p, a) { p.avisosPag = [...(p.avisosPag || []), { ...a, em: new Date().toISOString(), visto: false }].slice(-5); }
+// Cobranças que ainda podem ser pagas: o Pix atual, os códigos renovados e o cartão em análise.
+const mpAbertasDe = p => [...new Set([p.mp?.status === "pending" ? String(p.mp.id) : null, ...(p.mpAbertos || []).map(String), p.cartaoAnalise ? String(p.cartaoAnalise) : null].filter(Boolean))];
+// Cancela no Mercado Pago. Se não der (o cliente pode ter acabado de pagar), confere a order e lança o que aconteceu.
+async function mpCancela(ids) {
+  if (!MP_TOKEN) return;
+  for (const id of ids) {
+    try { await mpApi("POST", `/v1/orders/${encodeURIComponent(id)}/cancel`); }
+    catch (e) {
+      console.error("[mp] cancelar", e.message);
+      try { mpEvento(await mpApi("GET", `/v1/orders/${encodeURIComponent(id)}`)); } catch (x) { console.error("[mp] conferir", x.message); }
+    }
+  }
+}
+// Pagamento de um pedido que foi excluído: não há onde lançar, então avisa no celular (uma vez por cobrança).
+const mpOrfaos = new Set();
+function mpOrfao(o) {
+  const id = String(o.id); if (mpOrfaos.has(id)) return; mpOrfaos.add(id);
+  const valor = brlS(o.total_amount);
+  console.error("[mp] pagamento de pedido excluído", id, valor);
+  notifica({ titulo: "⚠️ Pagamento de um pedido excluído", corpo: `${valor} via ${mpForma(o)}. Veja no Mercado Pago (cobrança ${id}) e devolva, se for o caso.`, url: "/admin", tag: "orfao-" + id });
+}
 // Order paga ("processed") soma no sinal uma vez só (p.mpPagos guarda os ids já lançados).
 // A taxa do Mercado Pago entra depois, em mpTaxa, porque vem de outra consulta.
 function mpAplica(o) {
   if (o?.status !== "processed") return false;
   const r = db.prepare("SELECT * FROM pedidos WHERE id = ?").get(String(o.external_reference || ""));
-  if (!r || ["entregue", "cancelado"].includes(r.status)) return false;
+  if (!r) { mpOrfao(o); return false; }
   const p = JSON.parse(r.dados), id = String(o.id);
   p.mpPagos = p.mpPagos || [];
   if (p.mpPagos.includes(id)) return false;
@@ -1993,17 +2043,18 @@ function mpAplica(o) {
   const antes = n(p.sinal);
   p.sinal = n(Math.max(n(p.sinal), base + pago));
   // pago um dos códigos: os outros (o atual e os renovados) são cancelados para o cliente não pagar duas vezes
-  const outros = [p.mp?.status === "pending" ? String(p.mp.id) : null, ...(p.mpAbertos || [])].filter(x => x && x !== id);
-  for (const x of outros) mpApi("POST", `/v1/orders/${encodeURIComponent(x)}/cancel`).catch(e => console.error("[mp] cancelar", e.message));
-  p.mpAbertos = [];
+  const outros = mpAbertasDe(p).filter(x => x !== id);
+  mpCancela(outros);
+  p.mpAbertos = []; delete p.cartaoAnalise;
   if (p.mp) p.mp.status = String(p.mp.id) === id ? "processed" : outros.includes(String(p.mp.id)) ? "cancelled" : p.mp.status;
   const forma = mpForma(o);
   p.mpPagamentos = [...(p.mpPagamentos || []), { id, valor: pago, somado: n(p.sinal - antes), forma, taxa: 0, em: new Date().toISOString() }];
-  avisoPag(p, { tipo: "pago", valor: pago, forma });
+  const tipo = r.status === "cancelado" ? "pago-cancelado" : "pago"; // pedido cancelado: o dinheiro entra no caixa e o painel pede para devolver ou reabrir
+  avisoPag(p, { tipo, valor: pago, forma });
   delete p.pagInformado;
   db.transaction(() => { salvaDados(r.id, p); sincronizaSinal(r.id, null); })();
   mpTaxa(r.id, id, pago).catch(e => console.error("[mp] taxa", e.message));
-  pushAviso(r.numero, r.id, { tipo: "pago", valor: pago, forma, cliente: txt(p.cliente, 60) });
+  pushAviso(r.numero, r.id, { tipo, valor: pago, forma, cliente: txt(p.cliente, 60) });
   return true;
 }
 // Taxa descontada pelo Mercado Pago (valor cobrado − valor líquido): entra nas taxas do pedido, para o lucro sair certo.
@@ -2090,7 +2141,9 @@ async function mpCobranca(r, tipo, valor, base) {
     });
     const pg = o.transactions?.payments?.[0] || {}, qr = pg.payment_method?.qr_code;
     if (!o.id || !qr) throw new Error("Mercado Pago não devolveu o código Pix.");
-    const atual = JSON.parse(db.prepare("SELECT dados FROM pedidos WHERE id = ?").get(r.id).dados);
+    const agora = db.prepare("SELECT dados, status FROM pedidos WHERE id = ?").get(r.id);
+    if (!agora || agora.status === "cancelado") { mpCancela([String(o.id)]); throw new Error("o pedido foi cancelado enquanto o Pix era criado"); }
+    const atual = JSON.parse(agora.dados);
     if (mesmo) atual.mpAbertos = [...(atual.mpAbertos || []), String(c.id)].slice(-6); // código renovado: o anterior ainda pode ser pago
     atual.mp = { id: String(o.id), tipo, valor: n(valor), base: n(atual.sinal), status: "pending", qr, criado: new Date().toISOString(), expira: pg.date_of_expiration || new Date(Date.now() + 24 * 3600000).toISOString() };
     salvaDados(r.id, atual);
@@ -2140,14 +2193,36 @@ function cobrancaAtual(r) {
 const MP_PUBLIC = process.env.MP_PUBLIC_KEY || "";
 const limiteCartao = rateLimit({ windowMs: 10 * 60 * 1000, limit: 10, standardHeaders: "draft-7", legacyHeaders: false,
   message: { erro: "Muitas tentativas com cartão. Espere alguns minutos ou pague com Pix." } });
+// Um pagamento com cartão por vez em cada pedido: clique duplo ou duas abas não cobram duas vezes.
+const cartaoAndando = new Set();
+const CARTAO_ESPERA = "Já existe um pagamento com cartão em andamento neste pedido. Aguarde alguns minutos antes de tentar de novo.";
 app.post("/api/publico/pedido/:token/cartao", limiteCartao, async (req, res) => {
-  const r = pedidoPorToken(req.params.token); if (!r) return res.status(404).json({ erro: "Pedido não encontrado." });
+  const r0 = pedidoPorToken(req.params.token); if (!r0) return res.status(404).json({ erro: "Pedido não encontrado." });
   if (!MP_TOKEN || !MP_PUBLIC) return res.status(400).json({ erro: "Pagamento com cartão indisponível. Use o Pix." });
+  if (cartaoAndando.has(r0.id)) return res.status(409).json({ erro: CARTAO_ESPERA });
+  cartaoAndando.add(r0.id);
+  let segura = 0;
+  try { segura = await pagaCartao(req, res) || 0; }
+  finally { if (segura) setTimeout(() => cartaoAndando.delete(r0.id), segura).unref(); else cartaoAndando.delete(r0.id); }
+});
+// devolve por quantos ms o pedido fica sem aceitar outro cartão (só quando não se sabe se a cobrança passou)
+async function pagaCartao(req, res) {
+  let r = pedidoPorToken(req.params.token);
+  // cartão anterior em análise: só libera outro depois que o Mercado Pago disser que aquele não passou
+  const emAnalise = JSON.parse(r.dados).cartaoAnalise;
+  if (emAnalise) {
+    let o; try { o = await mpApi("GET", `/v1/orders/${encodeURIComponent(emAnalise)}`); } catch (e) { console.error("[mp] cartão em análise", e.message); }
+    if (o?.status === "processed") { mpAplica(o); res.json({ ok: true }); return; }
+    if (!o || !MP_FIM.includes(o.status)) { res.status(409).json({ erro: CARTAO_ESPERA }); return; }
+    const a = db.prepare("SELECT dados FROM pedidos WHERE id = ?").get(r.id), q = a && JSON.parse(a.dados);
+    if (q) { delete q.cartaoAnalise; q.mpAbertos = (q.mpAbertos || []).filter(x => x !== emAnalise); salvaDados(r.id, q); }
+    r = pedidoPorToken(req.params.token); if (!r) { res.status(404).json({ erro: "Pedido não encontrado." }); return; }
+  }
   const c = cobrancaAtual(r);
-  if (!c || c.valor <= 0) return res.status(409).json({ erro: "Este pedido não está aguardando pagamento." });
+  if (!c || c.valor <= 0) { res.status(409).json({ erro: "Este pedido não está aguardando pagamento." }); return; }
   const f = req.body || {}, parcelas = Math.round(Number(f.installments) || 1);
   if (!/^[\w-]{8,200}$/.test(f.token || "") || !/^[a-z_]{2,30}$/.test(f.payment_method_id || "") || parcelas < 1 || parcelas > 12)
-    return res.status(400).json({ erro: "Dados do cartão incompletos. Confira e tente de novo." });
+    { res.status(400).json({ erro: "Dados do cartão incompletos. Confira e tente de novo." }); return; }
   const informado = txt(f.payer?.email, 120);
   const email = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(informado) ? informado : mpEmail(r, baseUrl(req));
   const doc = f.payer?.identification, v = c.valor.toFixed(2);
@@ -2158,14 +2233,19 @@ app.post("/api/publico/pedido/:token/cartao", limiteCartao, async (req, res) => 
       payer: { email, ...(doc?.number ? { identification: { type: txt(doc.type, 10), number: String(doc.number).replace(/\D/g, "").slice(0, 20) } } : {}) },
       transactions: { payments: [{ amount: v, payment_method: { id: f.payment_method_id, type: f.payment_type_id === "debit_card" ? "debit_card" : "credit_card", token: f.token, installments: parcelas } }] },
     });
-    if (o.status === "processed") { mpAplica(o); return res.json({ ok: true }); }
-    if (MP_FIM.includes(o.status)) return res.status(402).json({ erro: "O cartão não aprovou o pagamento. Confira os dados, tente outro cartão ou pague com Pix." });
+    if (o.status === "processed") { mpAplica(o); res.json({ ok: true }); return; }
+    if (MP_FIM.includes(o.status)) { res.status(402).json({ erro: "O cartão não aprovou o pagamento. Confira os dados, tente outro cartão ou pague com Pix." }); return; }
+    const a = db.prepare("SELECT dados FROM pedidos WHERE id = ?").get(r.id);
+    if (a) { const q = JSON.parse(a.dados); q.cartaoAnalise = String(o.id); q.mpAbertos = [...(q.mpAbertos || []), String(o.id)].slice(-6); salvaDados(r.id, q); }
     res.json({ ok: true, analise: true }); // em análise: o webhook avisa quando terminar
   } catch (e) {
     console.error("[mp] cartão", e.message);
-    res.status(402).json({ erro: "O cartão não aprovou o pagamento. Confira os dados, tente outro cartão ou pague com Pix." });
+    if (e.recusado) { res.status(402).json({ erro: "O cartão não aprovou o pagamento. Confira os dados, tente outro cartão ou pague com Pix." }); return; }
+    // sem resposta clara do Mercado Pago: a cobrança pode ter passado; segura novas tentativas até o aviso deles chegar
+    res.status(502).json({ erro: "Não deu para confirmar se o cartão passou. Espere 5 minutos e confira esta página antes de tentar de novo." });
+    return 5 * 60000;
   }
-});
+}
 // Avisos de pagamento para o painel: recebidos, estornados e contestados que ainda não foram vistos.
 app.get("/api/avisos", exigeLogin, (req, res) => {
   const lista = [];
@@ -2618,7 +2698,9 @@ app.get(["/", "/produto/:id", "/produto/:id/:slug", "/c/:cod"], (req, res) => {
 app.use(express.static(path.join(__dirname, "public"), { index: false, setHeaders: res => res.setHeader("Cache-Control", "no-cache") }));
 app.use("/api", (req, res) => res.status(404).json({ erro: "Rota não encontrada." }));
 app.use((err, req, res, next) => {
+  if (err.status >= 400 && err.status < 500 && !res.headersSent) return res.status(err.status).json({ erro: "Pedido inválido." }); // JSON quebrado ou grande demais
   console.error(err);
+  if (res.headersSent) return next(err);
   if (req.path.startsWith("/api")) return res.status(500).json({ erro: "Erro no servidor." });
   res.status(500).send("Erro no servidor.");
 });

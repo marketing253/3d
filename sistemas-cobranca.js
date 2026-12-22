@@ -57,7 +57,7 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
     CREATE INDEX IF NOT EXISTS sis_cob_cli ON sis_cobrancas (sistema, slug);
   `);
   // link do cliente (contrato + Pix ou boleto) e o Pix de cada cobrança
-  for (const col of ["token TEXT", "pix_mp_id TEXT", "pix_qr TEXT", "pix_expira TEXT", "pago_via TEXT"])
+  for (const col of ["token TEXT", "pix_mp_id TEXT", "pix_qr TEXT", "pix_expira TEXT", "pago_via TEXT", "renovar INTEGER NOT NULL DEFAULT 0", "renovar_ate TEXT"])
     try { db.exec(`ALTER TABLE sis_cobrancas ADD COLUMN ${col}`); } catch {}
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS sis_cob_token ON sis_cobrancas (token)");
   const novoToken = () => crypto.randomBytes(16).toString("base64url");
@@ -176,22 +176,47 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
     if (p.status !== "approved" || cob.status === "pago") return true;
     // marca como pago antes de renovar: dois avisos ao mesmo tempo não renovam duas vezes
     const via = String(p.id) === String(cob.pix_mp_id) ? "pix" : "boleto";
-    const r = db.prepare("UPDATE sis_cobrancas SET status = 'pago', pago_em = datetime('now'), pago_via = ? WHERE id = ? AND status != 'pago'").run(via, id);
+    const r = db.prepare("UPDATE sis_cobrancas SET status = 'pago', pago_em = datetime('now'), pago_via = ?, renovar = 1 WHERE id = ? AND status != 'pago'").run(via, id);
     if (!r.changes) return true;
     const outro = via === "pix" ? cob.mp_id : cob.pix_mp_id;   // a outra forma não pode ser paga depois
     if (outro && mpLigado()) mpApi("PUT", `/v1/payments/${encodeURIComponent(outro)}`, { status: "cancelled" }).catch(e => console.error("[sis] cancelar a outra forma", e.message));
-    try {
-      const cli = await clienteRemoto(s, slug);
-      const validade = somaMeses(cli.validade || "", cob.meses);
-      await chamar(s, { acao: "salvar", slug, validade, status: "ativo" });
-      db.prepare("UPDATE sis_cobrancas SET validade_nova = ?, erro = NULL WHERE id = ?").run(validade, id);
-      enviaConfirmacao(s, cli, local(s)[slug] || {}, { ...cob, validade_nova: validade });
-    } catch (e) {
-      console.error("[sis] renovar após pagamento", e.message);
-      db.prepare("UPDATE sis_cobrancas SET erro = ? WHERE id = ?").run(("Pago, mas a renovação falhou: " + e.message).slice(0, 300), id);
-    }
+    await renovaPagas(s, slug);
     return true;
   }
+  // Renova a licença das cobranças pagas que ainda não foram aplicadas (renovar = 1), da mais antiga para a mais nova.
+  // A data nova é calculada uma vez e guardada em renovar_ate: repetir a tentativa não soma meses de novo.
+  const renovando = new Map();
+  function renovaPagas(s, slug) {
+    const k = s + ":" + slug;
+    const t = (renovando.get(k) || Promise.resolve()).then(() => renovaCliente(s, slug)).catch(e => console.error("[sis] renovar", e.message));
+    renovando.set(k, t);
+    return t.finally(() => { if (renovando.get(k) === t) renovando.delete(k); });
+  }
+  async function renovaCliente(s, slug) {
+    for (const c of db.prepare("SELECT * FROM sis_cobrancas WHERE sistema = ? AND slug = ? AND status = 'pago' AND renovar = 1 ORDER BY pago_em, criado_em").all(s, slug)) {
+      try {
+        const cli = await clienteRemoto(s, slug);
+        const ate = c.renovar_ate || somaMeses(cli.validade || "", c.meses);
+        if (!c.renovar_ate) db.prepare("UPDATE sis_cobrancas SET renovar_ate = ? WHERE id = ?").run(ate, c.id);
+        // se a validade já passou desse dia (tentativa anterior chegou, ou renovação à mão), só confirma
+        const validade = cli.validade && cli.validade > ate ? cli.validade : ate;
+        await chamar(s, { acao: "salvar", slug, validade, status: "ativo" });
+        db.prepare("UPDATE sis_cobrancas SET validade_nova = ?, renovar = 0, erro = NULL WHERE id = ?").run(validade, c.id);
+        enviaConfirmacao(s, cli, local(s)[slug] || {}, { ...c, validade_nova: validade });
+      } catch (e) {
+        console.error("[sis] renovar após pagamento", e.message);
+        const fim = e.status === 404; // cliente não existe mais no sistema: não adianta insistir
+        db.prepare("UPDATE sis_cobrancas SET erro = ?, renovar = ? WHERE id = ?")
+          .run(("Pago, mas a renovação falhou" + (fim ? ": " : " (tento de novo a cada 10 minutos): ") + e.message).slice(0, 300), fim ? 0 : 1, c.id);
+        if (!fim) return; // mantém a ordem: a próxima cobrança espera esta
+      }
+    }
+  }
+  // o administrador renovou à mão: o pagamento pendente já foi atendido
+  const renovadaAMao = (s, slug) => db.prepare("UPDATE sis_cobrancas SET renovar = 0, erro = 'Pago; licença renovada à mão' WHERE sistema = ? AND slug = ? AND renovar = 1").run(s, slug);
+  if (!process.env.SIS_SEM_CONFERENCIA) setInterval(async () => {
+    for (const x of db.prepare("SELECT DISTINCT sistema, slug FROM sis_cobrancas WHERE status = 'pago' AND renovar = 1").all()) await renovaPagas(x.sistema, x.slug);
+  }, Number(process.env.SIS_RENOVA_MS) || 10 * 60 * 1000).unref();
   async function pagamento(idMp) { if (!mpLigado()) return false; return aplicaPagamento(await mpApi("GET", `/v1/payments/${encodeURIComponent(idMp)}`)); }
   async function conferir(cob) {
     if (!mpLigado()) return;
@@ -234,6 +259,7 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
     const s = sistema(req, res); if (!s) return; const slug = slugOk(req, res); if (!slug) return;
     const pend = db.prepare("SELECT * FROM sis_cobrancas WHERE sistema = ? AND slug = ? AND status = 'pendente' AND (mp_id IS NOT NULL OR pix_mp_id IS NOT NULL) AND (conferido_em IS NULL OR conferido_em < datetime('now', '-5 minutes'))").all(s, slug);
     for (const c of pend) await conferir(c);
+    if (db.prepare("SELECT 1 FROM sis_cobrancas WHERE sistema = ? AND slug = ? AND status = 'pago' AND renovar = 1").get(s, slug)) await renovaPagas(s, slug);
     for (const c of db.prepare("SELECT id FROM sis_cobrancas WHERE sistema = ? AND slug = ? AND token IS NULL AND status = 'pendente'").all(s, slug))
       db.prepare("UPDATE sis_cobrancas SET token = ? WHERE id = ?").run(novoToken(), c.id);
     const com = local(s)[slug] || {}, ac = com.aceite || null;
@@ -269,7 +295,7 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
 
   require("./sistemas-fatura")({ app, db, SISTEMAS, local, ctd, clienteRemoto, conferir, mpApi, mpLigado, hojeBR, cpfOk, txt, so, esc, CICLO, OBJETO, contratoPdf, versaoContrato, arquivoContrato });
 
-  return { cobrar, pagamento, limpaCob, faltaCob, emailPronto, cancelaAbertas };
+  return { cobrar, pagamento, limpaCob, faltaCob, emailPronto, cancelaAbertas, renovadaAMao };
 };
 module.exports.cnpjOk = cnpjOk;
 module.exports.cpfOk = cpfOk;

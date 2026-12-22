@@ -911,15 +911,15 @@ async function checaAvisos(forcar){
   if(novos.some(a=>["pago","novo"].includes(a.tipo))) somPagamento();
   renderAvisos(lista); await carregaPedidos(); if(tab==="hoje") renderHoje();
 }
-const tituloAviso=a=>a.tipo==="avaliacao"?`Pedido #${a.numero} avaliado: ${a.forma}`:a.tipo==="novo"?`Novo pedido #${a.numero} pelo catálogo`:a.tipo==="pago"?`Pedido #${a.numero} pago`:a.tipo==="contestado"?`Pedido #${a.numero}: pagamento contestado`:`Pedido #${a.numero}: pagamento estornado`;
+const tituloAviso=a=>a.tipo==="avaliacao"?`Pedido #${a.numero} avaliado: ${a.forma}`:a.tipo==="novo"?`Novo pedido #${a.numero} pelo catálogo`:a.tipo==="pago"?`Pedido #${a.numero} pago`:a.tipo==="pago-cancelado"?`Pedido #${a.numero} está cancelado, mas foi pago`:a.tipo==="contestado"?`Pedido #${a.numero}: pagamento contestado`:`Pedido #${a.numero}: pagamento estornado`;
 function renderAvisos(lista){
   const nPag=new Set(lista.filter(a=>a.tipo==="pago").map(a=>a.pedido)).size, bp=$("#badgePag");
   if(bp){ bp.hidden=!nPag; bp.textContent=nPag; bp.title=nPag+" pedido(s) pago(s) que você ainda não viu" }
   let box=$("#avisosPag"); if(!box){ box=document.createElement("div"); box.id="avisosPag"; document.body.appendChild(box) }
   const pode="Notification" in window&&Notification.permission==="default";
   box.innerHTML=lista.slice(0,4).map(a=>`<div class="avp ${["pago","novo"].includes(a.tipo)?"ok":"bad"}" data-ap="${esc(a.pedido)}">
-      <span class="avp-ic" aria-hidden="true">${a.tipo==="avaliacao"?"☆":a.tipo==="novo"?"★":a.tipo==="pago"?"✓":"↩"}</span>
-      <div><b>${esc(tituloAviso(a))}</b><small>${esc(a.cliente)}${a.tipo==="avaliacao"?" · veja em Pedidos › Clientes":` · ${brl(a.valor)} · ${esc(a.forma||"")}`}</small>${["estornado","contestado"].includes(a.tipo)?`<small>O pedido voltou a esperar o pagamento.</small>`:""}</div>
+      <span class="avp-ic" aria-hidden="true">${a.tipo==="avaliacao"?"☆":a.tipo==="novo"?"★":a.tipo==="pago"?"✓":a.tipo==="pago-cancelado"?"!":"↩"}</span>
+      <div><b>${esc(tituloAviso(a))}</b><small>${esc(a.cliente)}${a.tipo==="avaliacao"?" · veja em Pedidos › Clientes":` · ${brl(a.valor)} · ${esc(a.forma||"")}`}</small>${["estornado","contestado"].includes(a.tipo)?`<small>O pedido voltou a esperar o pagamento.</small>`:a.tipo==="pago-cancelado"?`<small>Devolva pelo Mercado Pago ou reabra o pedido.</small>`:""}</div>
       <button class="btn sm" data-av="ver">Ver</button><button class="avp-x" data-av="ok" aria-label="Dispensar">✕</button>
     </div>`).join("")+(lista.length&&pode?`<button class="avp-notif" data-av="notif">Avisar também no navegador</button>`:"");
 }
@@ -992,7 +992,7 @@ function abreResumo(p,criado){
       if(a==="fechar") return dlg.close();
       if(a==="copia"){ try{ await navigator.clipboard.writeText(b.dataset.v); b.textContent="Copiado ✓"; setTimeout(()=>b.textContent="Copiar",1500) }catch(e){ toast(b.dataset.v) } return }
       if(a==="rastreio"){ const r=$("#cor-ras").value.toUpperCase().replace(/[^A-Z0-9-]/g,"");
-        try{ const s=await api("PUT","/api/pedidos/"+encodeURIComponent(q.id),{...clone(q),rastreio:r}); const i=pedidos.findIndex(x=>x.id===s.id); if(i>=0) pedidos[i]=s; renderPedidos(); toast(r?"Rastreio salvo":"Rastreio apagado") }catch(err){ toast(err.message) } return }
+        try{ const s=await api("PUT","/api/pedidos/"+encodeURIComponent(q.id),{...comBase(q),rastreio:r}); const i=pedidos.findIndex(x=>x.id===s.id); if(i>=0) pedidos[i]=s; renderPedidos(); toast(r?"Rastreio salvo":"Rastreio apagado") }catch(err){ toast(err.message) } return }
       if(a==="passo"&&proximoPasso(q)?.[1]==="entrada"&&b.dataset.ok!=="1"){ // dinheiro: pede o segundo clique
         b.dataset.ok="1"; b.classList.add("primary"); b.textContent=`Confirmar ${brl(Math.max(0,entradaPed(q)-num(q.sinal)))} recebidos?`; return }
       if(a==="link") return linkDe(q).then(async l=>{ if(!l) return toast("Não deu para gerar o link."); try{await navigator.clipboard.writeText(l);toast("Link do cliente copiado")}catch(e){toast(l)} });
@@ -1036,9 +1036,11 @@ function abreResumo(p,criado){
   if(!dlg.open) dlg.showModal();
 }
 // Novo pedido / editar: caixa simples com cliente, itens, prazo e total; o resto fica em "Mais opções".
+// Para salvar um pedido: vai junto o sinal e as taxas de quando ele foi lido, para o servidor não apagar um pagamento que caiu depois.
+const comBase=p=>({...clone(p),sinalBase:num(p.sinal),taxasBase:num(p.taxas)});
 function abrePedido(p){
   const novo=!p;
-  pedForm={id:p?.id||null,taxaManual:!!p,d:p?clone(p):{cliente:"",whatsapp:"",canal:cfg.canais[0]?.nome||"",data:hojeISO(),prazo:addDias(hojeISO(),num(cfg.loja.prazoDias)||5),itens:[],desconto:0,freteCliente:0,freteVoce:0,taxas:0,sinal:0,obs:"",status:"orcamento"}};
+  pedForm={id:p?.id||null,taxaManual:!!p,d:p?comBase(p):{cliente:"",whatsapp:"",canal:cfg.canais[0]?.nome||"",data:hojeISO(),prazo:addDias(hojeISO(),num(cfg.loja.prazoDias)||5),itens:[],desconto:0,freteCliente:0,freteVoce:0,taxas:0,sinal:0,obs:"",status:"orcamento"}};
   if(!pedForm.d.itens.length) pedForm.d.itens.push({produto_id:null,descricao:"",quantidade:1,preco_unit:0,custo_unit:0,horas_unit:0,personalizacao:"",doEstoque:false,fil:[]});
   const d=pedForm.d, box=$("#pedForm");
   const arteOn=d.semArte?false:d.comArte?true:(d.itens||[]).some(i=>!i.doEstoque&&String(i.personalizacao||"").trim());
@@ -1842,6 +1844,7 @@ function renderLoja(){
   $("#catLink").innerHTML=`<span class="num clip">${esc(url)}</span><button class="btn sm" id="copCat">Copiar link</button><a class="btn sm" href="/" target="_blank" rel="noopener">Abrir catálogo ↗</a>`;
   $("#copCat").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(url);toast("Link copiado")}catch(e){toast(url)}});
   if(!podeEditar()) $("#cfgLoja").querySelectorAll("input").forEach(i=>i.disabled=true);
+  else if(me.papel!=="admin") ["pixChave","pixNome","pixCidade"].forEach(k=>{const i=$("#lj-"+k); i.disabled=true; i.title="Só o administrador muda os dados do Pix"; i.closest("label").querySelector(".hint").textContent="Só o administrador pode mudar"});
   renderBanners(); renderApp(); renderFrete();
 }
 $("#cfgLoja").addEventListener("change",async e=>{ if(e.target.id!=="lj-logo") return; const f=e.target.files[0]; e.target.value=""; if(!f) return;
@@ -2286,7 +2289,7 @@ async function recalcCatalogo(){
   recalcAndando=true;
   try{
     for(const p of lst){
-      const d=clone(p);
+      const d=comBase(p);
       d.itens=d.itens.map(i=>{ if(!i.recalc) return i; const {recalc,...it}=i;
         if(Array.isArray(it.componentes)&&it.componentes.length){
           const b=itemDeKit({id:it.kit_id,nome:"",preco:it.preco_unit,itens:it.componentes},d.canal,it.quantidade);

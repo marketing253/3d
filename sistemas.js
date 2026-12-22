@@ -128,6 +128,7 @@ module.exports = function instalar({ app, db, exigeLogin, exigeAdmin, mpApi, mpL
         b.status = "ativo";
       }
       const d = await chamar(s, { acao: "salvar", slug, ...remoto(s, b) });
+      if (b.renovarMeses) cob.renovadaAMao(s, slug);
       const comercial = guardaLocal(s, d.cliente.slug, b);
       // "gerar cobrança": emite o boleto e manda o e-mail com o contrato logo depois de salvar
       let cobranca = null, aviso = "";
