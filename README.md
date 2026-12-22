@@ -112,6 +112,18 @@ O mesmo comando cria um administrador novo se o usuário não existir.
 
 O sistema copia o banco sozinho a cada 3 horas para `data/backups/` (guarda as 14 mais recentes). Em **Minha conta**, o administrador vê as cópias, faz uma na hora e baixa o arquivo.
 
+Fora da VPS: em **Minha conta > Backup > Google Drive**, o painel gera um script (`copia-drive.gs`) para colar em script.google.com. Todo dia, de madrugada, ele guarda no Drive o banco compactado e as fotos novas. O painel mostra a última cópia e avisa se ela parar por 2 dias.
+
+Para restaurar a cópia do Drive em um servidor vazio, com o sistema parado:
+
+```bash
+gunzip -c precificador-AAAA-MM-DD.db.gz > data/precificador.db
+rm -f data/precificador.db-wal data/precificador.db-shm
+cp fotos/* data/fotos/
+```
+
+Depois de restaurar, todos entram de novo com a mesma senha e ligam outra vez os avisos no celular. As variáveis do servidor (`.env` ou EasyPanel) não fazem parte da cópia.
+
 Tudo fica em `data/`: o arquivo `precificador.db` e a pasta `fotos/`. Para fazer backup manual:
 
 ```bash

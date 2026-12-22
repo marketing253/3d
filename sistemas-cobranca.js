@@ -47,7 +47,7 @@ function faltaCob(com) {
   return f;
 }
 
-module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SISTEMAS, SLUG_RE, txt, local, chamar, somaMeses, mpApi, mpLigado }) {
+module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SISTEMAS, SLUG_RE, txt, local, chamar, somaMeses, mpApi, mpLigado, notifica }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS sis_config (chave TEXT PRIMARY KEY, valor TEXT NOT NULL DEFAULT '{}');
     CREATE TABLE IF NOT EXISTS sis_cobrancas (id TEXT PRIMARY KEY, sistema TEXT NOT NULL, slug TEXT NOT NULL, valor REAL NOT NULL,
@@ -208,6 +208,7 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
         const fim = e.status === 404; // cliente não existe mais no sistema: não adianta insistir
         db.prepare("UPDATE sis_cobrancas SET erro = ?, renovar = ? WHERE id = ?")
           .run(("Pago, mas a renovação falhou" + (fim ? ": " : " (tento de novo a cada 10 minutos): ") + e.message).slice(0, 300), fim ? 0 : 1, c.id);
+        if (fim) notifica?.({ titulo: `⚠️ ${SISTEMAS[s].nome}: cliente excluído pagou`, corpo: `${brl(c.valor)} de ${slug}. Veja no Mercado Pago se precisa devolver.`, url: "/admin", tag: "sis-pago-" + c.id });
         if (!fim) return; // mantém a ordem: a próxima cobrança espera esta
       }
     }
@@ -282,15 +283,24 @@ module.exports = function instalarCobranca({ app, db, exigeLogin, exigeAdmin, SI
     catch (e) { falhou(res, e); }
   });
 
-  // cliente excluído: cancela os boletos em aberto (no Mercado Pago também, para não serem pagos depois)
+  // cliente excluído: cancela o boleto e o Pix em aberto (no Mercado Pago também, para não serem pagos depois)
   async function cancelaAbertas(s, slug) {
     const abertas = db.prepare("SELECT * FROM sis_cobrancas WHERE sistema = ? AND slug = ? AND status = 'pendente'").all(s, slug);
-    let falhas = 0;
-    for (const c of abertas) {
-      if (c.mp_id && mpLigado()) { try { await mpApi("PUT", `/v1/payments/${encodeURIComponent(c.mp_id)}`, { status: "cancelled" }); } catch (e) { falhas++; console.error("[sis] cancelar boleto", e.message); } }
-      db.prepare("UPDATE sis_cobrancas SET status = 'cancelado', erro = 'Cliente excluído' WHERE id = ?").run(c.id);
+    // primeiro aqui: um Pix que esteja sendo gerado agora vê a cobrança cancelada e se cancela sozinho
+    for (const c of abertas) db.prepare("UPDATE sis_cobrancas SET status = 'cancelado', erro = 'Cliente excluído' WHERE id = ?").run(c.id);
+    const falhas = [], pagas = [];
+    for (const c of abertas) for (const [nome, id] of [["boleto", c.mp_id], ["Pix", c.pix_mp_id]]) {
+      if (!id) continue;
+      try { if (!mpLigado()) throw new Error("Mercado Pago desligado"); await mpApi("PUT", `/v1/payments/${encodeURIComponent(id)}`, { status: "cancelled" }); }
+      catch (e) {
+        // não cancelou: pode já estar pago, vencido ou cancelado
+        let st = ""; try { const p = await mpApi("GET", `/v1/payments/${encodeURIComponent(id)}`); st = p.status; await aplicaPagamento(p); } catch {}
+        if (st === "approved") pagas.push(`${nome} de ${brl(c.valor)}`);
+        else if (!["cancelled", "rejected", "refunded", "charged_back"].includes(st)) { falhas.push(`${nome} de ${brl(c.valor)}`); console.error("[sis] cancelar", nome, e.message); }
+      }
     }
-    return falhas ? `Cliente excluído, mas ${falhas} boleto(s) não foram cancelados no Mercado Pago. Cancele no painel do Mercado Pago.` : "";
+    return [pagas.length ? `Atenção: já estava pago: ${pagas.join(", ")}. Veja no Mercado Pago se precisa devolver.` : "",
+      falhas.length ? `Não consegui cancelar no Mercado Pago: ${falhas.join(", ")}. Cancele por lá.` : ""].filter(Boolean).join(" ");
   }
 
   require("./sistemas-fatura")({ app, db, SISTEMAS, local, ctd, clienteRemoto, conferir, mpApi, mpLigado, hojeBR, cpfOk, txt, so, esc, CICLO, OBJETO, contratoPdf, versaoContrato, arquivoContrato });

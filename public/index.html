@@ -511,7 +511,8 @@
     </div>
     <div class="card stack narrow admin-only" id="bkCard" hidden style="margin-top:18px">
       <div class="row spread"><h2>Backup</h2><button class="btn primary" id="btnBackup" type="button">Fazer backup agora</button></div>
-      <p class="note" style="margin:0">O sistema faz uma cópia do banco de dados sozinho a cada 3 horas e guarda as 14 mais recentes na VPS. Baixe uma de vez em quando e guarde no seu computador ou no Google Drive: se a VPS der problema, os dados estão salvos.</p>
+      <p class="note" style="margin:0">O sistema faz uma cópia do banco de dados sozinho a cada 3 horas e guarda as 14 mais recentes na VPS. Elas ficam na própria VPS, então ligue também a cópia no Google Drive.</p>
+      <div id="bkDrive"></div>
       <div id="bkLista"></div>
     </div>
   </section>

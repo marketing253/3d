@@ -382,7 +382,7 @@ const COLS_V = ["data", "produto_id", "descricao", "quantidade", "preco_unit", "
 const COLS_L = ["data", "tipo", "descricao", "categoria", "valor", "status", "obs"];
 
 app.get("/api/financeiro", exigeLogin, (req, res) => {
-  const mes = MES_RE.test(req.query.mes || "") ? req.query.mes : new Date().toISOString().slice(0, 7);
+  const mes = MES_RE.test(req.query.mes || "") ? req.query.mes : hojeBR().slice(0, 7);
   const [de, ate] = intervaloMes(mes);
   const vendas = db.prepare("SELECT * FROM vendas WHERE data BETWEEN ? AND ? ORDER BY data DESC, criado_em DESC").all(de, ate);
   const lancamentos = db.prepare("SELECT * FROM lancamentos WHERE data BETWEEN ? AND ? ORDER BY data DESC, criado_em DESC").all(de, ate);
@@ -467,7 +467,7 @@ crud("vendas", limpaVenda, COLS_V);
 crud("lancamentos", limpaLanc, COLS_L);
 
 app.get("/api/financeiro/csv", exigeLogin, (req, res) => {
-  const mes = MES_RE.test(req.query.mes || "") ? req.query.mes : new Date().toISOString().slice(0, 7);
+  const mes = MES_RE.test(req.query.mes || "") ? req.query.mes : hojeBR().slice(0, 7);
   const [de, ate] = intervaloMes(mes);
   const linhas = [["Data", "Tipo", "Descrição", "Categoria/Canal", "Qtd", "Valor bruto", "Taxas", "Frete", "Valor líquido", "Já recebido no sinal", "Custo", "Lucro", "Situação"]];
   for (const v of db.prepare("SELECT * FROM vendas WHERE data BETWEEN ? AND ? ORDER BY data").all(de, ate)) {
@@ -733,7 +733,7 @@ app.post("/api/rolos", exigeLogin, exigeEdicao, (req, res) => {
     db.prepare(`INSERT INTO rolos (id, ${COLS_R.join(",")}) VALUES (?, ${COLS_R.map(() => "?").join(",")})`).run(id, ...COLS_R.map(c => v[c]));
     if (req.body.lancarDespesa && v.preco > 0) {
       db.prepare("INSERT INTO lancamentos (id, data, tipo, descricao, categoria, valor, status, criado_por) VALUES (?, ?, 'saida', ?, 'Filamento', ?, 'pago', ?)")
-        .run(crypto.randomUUID(), v.data_compra || new Date().toISOString().slice(0, 10), `Rolo ${txt(req.body.nomeFilamento, 60)} ${v.cor}`.trim(), v.preco, req.usuario.id);
+        .run(crypto.randomUUID(), v.data_compra || hojeBR(), `Rolo ${txt(req.body.nomeFilamento, 60)} ${v.cor}`.trim(), v.preco, req.usuario.id);
     }
   })();
   res.json({ id, ...v });
@@ -790,7 +790,7 @@ function limpaPedido(b) {
     ...(Array.isArray(i.componentes) && i.componentes.length ? { componentes: i.componentes.slice(0, 20).map(c => ({ produto_id: txt(c.produto_id, 60), q: Math.max(0, n(c.q)) })) } : {}),
   })).filter(i => i.descricao && i.quantidade > 0);
   if (!itens.length) return { erro: "Adicione pelo menos um item com quantidade." };
-  const data = DATA_RE.test(b.data || "") ? b.data : new Date().toISOString().slice(0, 10);
+  const data = DATA_RE.test(b.data || "") ? b.data : hojeBR();
   return { v: {
     cliente, whatsapp: txt(b.whatsapp, 30).replace(/[^\d+]/g, ""), canal: txt(b.canal, 80), data,
     prazo: DATA_RE.test(b.prazo || "") ? b.prazo : null, itens,
@@ -828,7 +828,9 @@ const FALTA_ETAPA = { pagamento: "Falta confirmar o pagamento da entrada.", arte
 // ---------- sinal do pedido entra no caixa no dia em que foi recebido ----------
 // Cada aumento do sinal vira uma receita "Sinal do pedido #N" com a data de hoje; se o sinal diminuir,
 // tira das receitas mais novas. Na entrega, a venda guarda esse valor em "adiantado".
-const hojeBR = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+// O servidor roda em UTC: o dia certo é sempre o de Brasília (depois das 21h, em UTC já é amanhã).
+const diaBR = (dias = 0) => new Date(Date.now() + dias * 86400000).toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+const hojeBR = () => diaBR();
 const sinalLancado = pedidoId => db.prepare("SELECT COALESCE(SUM(valor),0) t FROM lancamentos WHERE pedido_id = ? AND tipo = 'entrada'").get(pedidoId).t;
 function sincronizaSinal(pedidoId, uid) {
   const r = db.prepare("SELECT numero, dados, status FROM pedidos WHERE id = ?").get(pedidoId); if (!r || r.status === "entregue") return;
@@ -915,7 +917,7 @@ app.post("/api/pedidos/:id/status", exigeLogin, exigeEdicao, (req, res) => {
     }
     if (novo === "entregue" && r.status !== "entregue") {
       // gera as vendas no financeiro
-      const hoje = new Date().toISOString().slice(0, 10);
+      const hoje = hojeBR();
       const bruto = p.itens.reduce((s, i) => s + i.quantidade * i.preco_unit, 0) || 1;
       const desconto = p.desconto || 0;
       // o que já entrou no caixa como sinal fica marcado na venda para não contar duas vezes
@@ -1280,7 +1282,7 @@ app.put("/api/compras/:id", exigeLogin, exigeEdicao, (req, res) => {
 app.post("/api/compras/:id/comprar", exigeLogin, exigeEdicao, (req, res) => {
   const r = db.prepare("SELECT * FROM compras WHERE id = ?").get(req.params.id);
   if (!r) return res.status(404).json({ erro: "Item não encontrado." });
-  const valor = n(req.body?.valor); const data = DATA_RE.test(req.body?.data || "") ? req.body.data : new Date().toISOString().slice(0, 10);
+  const valor = n(req.body?.valor); const data = DATA_RE.test(req.body?.data || "") ? req.body.data : hojeBR();
   if (valor <= 0) return res.status(400).json({ erro: "Informe quanto você pagou." });
   const c = JSON.parse(r.dados), parcelas = Math.round(n(req.body.parcelas));
   if (req.body.lancarDespesa && parcelas >= 2) {
@@ -1315,9 +1317,8 @@ const BACKUP_DIR = path.join(DATA_DIR, "backups");
 fs.mkdirSync(BACKUP_DIR, { recursive: true });
 const BACKUP_RE = /^precificador-\d{4}-\d{2}-\d{2}(-\d{6})?\.db$/;
 async function fazBackup(manual) {
-  const agora = new Date();
-  const dia = agora.toISOString().slice(0, 10);
-  const nome = manual ? `precificador-${dia}-${agora.toISOString().slice(11, 19).replace(/:/g, "")}.db` : `precificador-${dia}.db`;
+  const dia = hojeBR(), hora = new Date().toLocaleTimeString("en-GB", { timeZone: "America/Sao_Paulo" }).replace(/:/g, "");
+  const nome = manual ? `precificador-${dia}-${hora}.db` : `precificador-${dia}.db`;
   const destino = path.join(BACKUP_DIR, nome);
   if (!manual && fs.existsSync(destino)) return null;
   await db.backup(destino);
@@ -1519,12 +1520,11 @@ app.post("/api/publico/pedido", limitePedidoPublico, async (req, res) => {
   const L = lojaConfig();
   const cfg = configCompleta();
   const canal = cfg.canais?.[0]?.nome || "Venda direta";
-  const hoje = new Date().toISOString().slice(0, 10);
-  const prazoD = new Date(); prazoD.setDate(prazoD.getDate() + (Number(L.prazoDias) || 5));
+  const hoje = hojeBR();
   const bruto = itens.reduce((s, i) => s + i.quantidade * i.preco_unit, 0);
   const cup = b.cupom ? cupomValido(b.cupom, bruto, b.whatsapp) : null;
   if (cup && cup.bloqueia) return res.status(400).json({ erro: cup.erro + " Tire o cupom para continuar." });
-  const dados = { cliente: nome, whatsapp: txt(b.whatsapp, 30).replace(/[^\d+]/g, ""), canal, data: hoje, prazo: prazoD.toISOString().slice(0, 10),
+  const dados = { cliente: nome, whatsapp: txt(b.whatsapp, 30).replace(/[^\d+]/g, ""), canal, data: hoje, prazo: diaBR(Number(L.prazoDias) || 5),
     itens, desconto: cup && !cup.erro ? cup.desconto : 0, freteCliente: 0, freteVoce: 0, taxas: 0, sinal: 0, fluxo: 2,
     obs: "Pedido feito pelo catálogo do site" + (cup && !cup.erro ? ` · cupom ${cup.codigo}` : ""), origem: "catalogo",
     ...(cup && !cup.erro ? { cupom: cup.codigo } : {}) };
@@ -1567,9 +1567,8 @@ app.post("/api/publico/orcamento", limitePedidoPublico, (req, res) => {
   const texto = txt(b.texto, 600);
   const cor = (x.p.cores || []).find(c => c.nome === txt(b.cor, 40));
   const L = lojaConfig(), cfg = configCompleta();
-  const hoje = new Date().toISOString().slice(0, 10);
-  const prazoD = new Date(); prazoD.setDate(prazoD.getDate() + (Number(L.prazoDias) || 5));
-  const dados = { cliente: nome, whatsapp, canal: cfg.canais?.[0]?.nome || "Venda direta", data: hoje, prazo: prazoD.toISOString().slice(0, 10),
+  const hoje = hojeBR();
+  const dados = { cliente: nome, whatsapp, canal: cfg.canais?.[0]?.nome || "Venda direta", data: hoje, prazo: diaBR(Number(L.prazoDias) || 5),
     itens: [{ produto_id: x.id, descricao: x.p.nome + (cor ? " · cor " + cor.nome : ""), ...(cor ? { cor: cor.nome } : {}), quantidade: q,
       preco_unit: n(x.p.precoCatalogo), custo_unit: 0, horas_unit: 0, personalizacao: texto.slice(0, 300), doEstoque: false, fil: [], recalc: true }],
     desconto: 0, freteCliente: 0, freteVoce: 0, taxas: 0, sinal: 0, fluxo: 2, origem: "catalogo", pediuOrcamento: true,
@@ -1618,7 +1617,7 @@ function cupomValido(codigo, total, whats) {
   const cod = txt(codigo, 30).toUpperCase().replace(/\s+/g, "");
   const c = (configCompleta().cupons || []).find(x => x && x.ativo && String(x.codigo || "").toUpperCase() === cod);
   if (!c) return { erro: "Cupom não encontrado ou encerrado." };
-  const hoje = new Date().toISOString().slice(0, 10);
+  const hoje = hojeBR();
   if (c.validade && DATA_RE.test(c.validade) && c.validade < hoje) return { erro: "Este cupom já venceu." };
   if (n(c.minimo) > 0 && total != null && total < n(c.minimo)) return { erro: `Este cupom vale para pedidos a partir de ${brlS(c.minimo)}.` };
   const lim = Math.round(n(c.limite));
@@ -1666,7 +1665,7 @@ function resumoMes(mes) {
   return r;
 }
 app.get("/imprimir/mes/:mes", exigeLogin, (req, res) => {
-  const mes = MES_RE.test(req.params.mes) ? req.params.mes : new Date().toISOString().slice(0, 7);
+  const mes = MES_RE.test(req.params.mes) ? req.params.mes : hojeBR().slice(0, 7);
   const [a, m] = mes.split("-").map(Number);
   const ant = new Date(Date.UTC(a, m - 2, 1)).toISOString().slice(0, 7);
   const r = resumoMes(mes), p = resumoMes(ant), L = lojaConfig();
@@ -1736,7 +1735,7 @@ ${r.pagar > 0 ? linha('<span class="muted">Ainda a pagar</span>', r.pagar, "mute
 // ---------- cobranças pendentes ----------
 // contas a pagar: todas as vencidas e as que vencem nos próximos 40 dias
 app.get("/api/a-pagar", exigeLogin, (req, res) => {
-  const limite = new Date(Date.now() + 40 * 86400000).toISOString().slice(0, 10);
+  const limite = diaBR(40);
   res.json(db.prepare("SELECT id, data, tipo, descricao, categoria, valor, status, obs FROM lancamentos WHERE tipo = 'saida' AND status = 'pendente' AND data <= ? ORDER BY data, criado_em LIMIT 60").all(limite));
 });
 app.get("/api/cobrancas", exigeLogin, (req, res) => {
@@ -2681,7 +2680,8 @@ require("./paginas")({ app, db, exigeLogin, exigeEdicao, rateLimit, QRCode, FOTO
   produtosPublicos, linkProduto: (...a) => linkProduto(...a) });
 
 // ---------- sistemas vendidos pela 8ON (Urna CIPA e Canal de Denúncia): liberar clientes (módulo separado: sistemas.js) ----------
-const sisVendas = require("./sistemas")({ app, db, exigeLogin, exigeAdmin, mpApi, mpLigado: () => !!MP_TOKEN });
+const sisVendas = require("./sistemas")({ app, db, exigeLogin, exigeAdmin, mpApi, mpLigado: () => !!MP_TOKEN, notifica });
+require("./copia-externa")({ app, db, exigeLogin, exigeAdmin, FOTOS_DIR, FOTO_RE, enderecoPublico: baseUrl, notifica });
 
 // catálogo na raiz do site; o endereço antigo /catalogo continua funcionando (redireciona com o ?p= / ?cupom=)
 app.get("/catalogo", (req, res) => { const q = req.originalUrl.indexOf("?"); res.redirect(301, "/" + (q >= 0 ? req.originalUrl.slice(q) : "")); });

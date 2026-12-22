@@ -110,7 +110,11 @@ module.exports = function instalarFatura({ app, db, SISTEMAS, local, ctd, client
       });
       const qr = p.point_of_interaction?.transaction_data?.qr_code;
       if (!qr) throw new Error("o Mercado Pago não devolveu o código Pix");
-      db.prepare("UPDATE sis_cobrancas SET pix_mp_id = ?, pix_qr = ?, pix_expira = ? WHERE id = ?").run(String(p.id), qr, expira.toISOString(), cob.id);
+      const g = db.prepare("UPDATE sis_cobrancas SET pix_mp_id = ?, pix_qr = ?, pix_expira = ? WHERE id = ? AND status = 'pendente'").run(String(p.id), qr, expira.toISOString(), cob.id);
+      if (!g.changes) { // foi paga ou cancelada enquanto o Pix era criado: este não pode ficar valendo
+        mpApi("PUT", `/v1/payments/${encodeURIComponent(p.id)}`, { status: "cancelled" }).catch(e => console.error("[sis] cancelar pix", e.message));
+        return falha(res, 409, "Esta cobrança não está mais em aberto.");
+      }
       res.json(await estado(porToken(req.params.token)));
     } catch (e) {
       console.error("[sis] pix", e.message);

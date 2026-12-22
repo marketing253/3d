@@ -158,9 +158,10 @@ module.exports = function instalar({ app, db, exigeLogin, exigeEdicao, rateLimit
   app.get("/api/lk/contatos", exigeLogin, (req, res) => res.json(db.prepare("SELECT * FROM lk_contatos WHERE pagina_id = ? ORDER BY criado_em DESC LIMIT 500").all(txt(req.query.pagina, 60)).map(linhaContato)));
   app.put("/api/lk/contatos/:id", exigeLogin, exigeEdicao, (req, res) => { db.prepare("UPDATE lk_contatos SET lido = ? WHERE id = ?").run(req.body?.lido === false ? 0 : 1, req.params.id); res.json({ ok: true }); });
   app.delete("/api/lk/contatos/:id", exigeLogin, exigeEdicao, (req, res) => { db.prepare("DELETE FROM lk_contatos WHERE id = ?").run(req.params.id); res.json({ ok: true }); });
+  const dataHoraBR = utc => new Date(utc.replace(" ", "T") + "Z").toLocaleString("sv-SE", { timeZone: "America/Sao_Paulo" }); // o banco guarda em UTC
   app.get("/api/lk/contatos.csv", exigeLogin, (req, res) => {
     const c = v => `"${semFormula(v).replace(/"/g, '""')}"`, l = db.prepare("SELECT * FROM lk_contatos WHERE pagina_id = ? ORDER BY criado_em DESC").all(txt(req.query.pagina, 60)).map(linhaContato);
-    const linhas = [["Data", "Nome", "WhatsApp", "E-mail", "Mensagem"].join(";"), ...l.map(x => [x.criadoEm, x.nome, x.whatsapp, x.email, x.mensagem].map(c).join(";"))];
+    const linhas = [["Data", "Nome", "WhatsApp", "E-mail", "Mensagem"].join(";"), ...l.map(x => [dataHoraBR(x.criadoEm), x.nome, x.whatsapp, x.email, x.mensagem].map(c).join(";"))];
     res.set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="contatos.csv"' }).send("\ufeff" + linhas.join("\r\n"));
   });
   // categorias do catálogo (para o item "Catálogo")

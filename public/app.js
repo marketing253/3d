@@ -2527,9 +2527,44 @@ async function carregaBackups(){
     const r=await api("GET","/api/backups");
     $("#bkLista").innerHTML=r.backups.length?`<div class="tablewrap"><table><thead><tr><th>Cópia</th><th class="n">Tamanho</th><th></th></tr></thead><tbody>${r.backups.map(b=>`<tr><td class="num">${esc(new Date(b.data).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}))}</td><td class="n num">${kb(b.tamanho)}</td><td class="pact"><a class="btn sm" href="/api/backups/${encodeURIComponent(b.nome)}" download>Baixar</a></td></tr>`).join("")}</tbody></table></div>`
       :`<p class="note">Nenhuma cópia ainda.</p>`;
-    if(r.fotos) $("#bkLista").insertAdjacentHTML("beforeend",`<p class="note">As fotos dos produtos (${r.fotos} ${r.fotos===1?"arquivo":"arquivos"}) ficam na pasta <b>data/fotos</b> da VPS, fora deste arquivo. No Easypanel elas estão no volume <b>/app/data</b>.</p>`);
+    if(r.fotos) $("#bkLista").insertAdjacentHTML("beforeend",`<p class="note">Estes arquivos têm só o banco de dados. As fotos (${r.fotos} ${r.fotos===1?"arquivo":"arquivos"}) vão na cópia do Google Drive.</p>`);
+    pintaDrive(await api("GET","/api/copia-externa"));
   }catch(e){ if(e.status!==401) toast(e.message) }
 }
+/* cópia no Google Drive: um script na conta Google do administrador busca o banco e as fotos todo dia */
+function pintaDrive(c,script){
+  const dt=iso=>esc(new Date(iso).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}));
+  const estado=!c.ligada?`<span class="pill">Desligada</span>`:c.atrasada?`<span class="pill bad">Parada</span>`:c.erro?`<span class="pill warn">Falhou</span>`:c.ultima?`<span class="pill good">Funcionando</span>`:`<span class="pill warn">Esperando a primeira cópia</span>`;
+  const linha=!c.ligada?"Um script na sua conta Google guarda o banco e as fotos no seu Drive todo dia, de madrugada."
+    :c.ultima?`Última cópia: <b>${dt(c.ultima)}</b>${c.novas?` · ${c.novas} ${c.novas===1?"foto nova":"fotos novas"}`:""}${c.faltam?` · faltam ${c.faltam} fotos, continua sozinha`:""}`
+    :"Ainda não chegou nenhuma cópia. Falta colar o script no Google e autorizar.";
+  $("#bkDrive").innerHTML=`<div class="stack" style="border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px">
+    <div class="row spread"><h3 style="margin:0">Google Drive</h3>${estado}</div>
+    <p class="note" style="margin:0">${linha}</p>
+    ${c.erro?`<p class="note" style="margin:0">Último erro (${dt(c.erroEm)}): ${esc(c.erro)}</p>`:""}
+    ${script?`<ol class="note" style="margin:0;padding-left:20px;line-height:1.7">
+        <li>Clique em <b>Copiar o script</b>. Ele só aparece agora.</li>
+        <li>Abra <a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">script.google.com</a> na conta Google que vai guardar o backup.</li>
+        <li>Apague o que estiver lá, cole o script e salve (Ctrl+S).</li>
+        <li>No alto, escolha a função <b>instalar</b> e clique em <b>Executar</b>.</li>
+        <li>Autorize com a sua conta. O Google avisa que o app não foi verificado, porque o script é seu: clique em <b>Avançado</b> e depois em <b>Acessar</b>.</li>
+        <li>Quando terminar, volte aqui e clique em <b>Atualizar</b>.</li></ol>
+      <textarea id="bkScript" readonly rows="6" style="font-family:monospace;font-size:12px;width:100%">${esc(script)}</textarea>
+      <p class="note" style="margin:0">O script tem uma chave que baixa os dados da loja. Não mande para ninguém nem compartilhe a pasta do backup.</p>`:""}
+    <div class="row" style="gap:8px;flex-wrap:wrap">${script?`<button class="btn primary" type="button" data-bd="copiar">Copiar o script</button>`:`<button class="btn${c.ligada?"":" primary"}" type="button" data-bd="gerar">${c.ligada?"Gerar outro script":"Ligar a cópia no Drive"}</button>`}
+      ${c.ligada?`<button class="btn" type="button" data-bd="atualizar">Atualizar</button><button class="btn ghost" type="button" data-bd="desligar">Desligar</button>`:""}</div></div>`;
+}
+$("#bkDrive").addEventListener("click",async e=>{
+  const b=e.target.closest("[data-bd]"); if(!b) return; const a=b.dataset.bd;
+  const confirma=t=>{ if(b.dataset.ok) return true; b.dataset.ok="1"; b.dataset.t=b.textContent; b.textContent=t; setTimeout(()=>{ if(b.isConnected){ delete b.dataset.ok; b.textContent=b.dataset.t } },5000); return false };
+  try{
+    if(a==="copiar"){ const t=$("#bkScript"); t.select(); try{ await navigator.clipboard.writeText(t.value) }catch(err){ document.execCommand("copy") } return toast("Script copiado. Cole no Google.") }
+    if(a==="atualizar") return pintaDrive(await api("GET","/api/copia-externa"));
+    if(a==="desligar"){ if(!confirma("Desligar mesmo?")) return; await api("DELETE","/api/copia-externa"); toast("Cópia desligada. O que já está no Drive continua lá."); return pintaDrive({ligada:false}) }
+    if(a==="gerar"){ if(b.textContent.startsWith("Gerar")&&!confirma("O script atual vai parar. Gerar?")) return;
+      const r=await api("POST","/api/copia-externa"); return pintaDrive(await api("GET","/api/copia-externa"),r.script) }
+  }catch(err){ toast(err.message) }
+});
 $("#btnBackup").addEventListener("click",async e=>{
   e.target.disabled=true;
   try{ await api("POST","/api/backups"); toast("Backup feito"); carregaBackups() }catch(err){ toast(err.message) }

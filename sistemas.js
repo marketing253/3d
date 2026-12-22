@@ -9,7 +9,7 @@ const SISTEMAS = {
 };
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 
-module.exports = function instalar({ app, db, exigeLogin, exigeAdmin, mpApi, mpLigado }) {
+module.exports = function instalar({ app, db, exigeLogin, exigeAdmin, mpApi, mpLigado, notifica }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS sis_conexoes (sistema TEXT PRIMARY KEY, url TEXT NOT NULL DEFAULT '', chave TEXT NOT NULL DEFAULT '');
     CREATE TABLE IF NOT EXISTS sis_clientes (sistema TEXT NOT NULL, slug TEXT NOT NULL, dados TEXT NOT NULL DEFAULT '{}',
@@ -72,7 +72,7 @@ module.exports = function instalar({ app, db, exigeLogin, exigeAdmin, mpApi, mpL
   }
 
   // cobrança (boleto no Mercado Pago, e-mail com contrato, renovação ao pagar): sistemas-cobranca.js
-  const cob = require("./sistemas-cobranca")({ app, db, exigeLogin, exigeAdmin, SISTEMAS, SLUG_RE, txt, local, chamar, somaMeses, mpApi, mpLigado });
+  const cob = require("./sistemas-cobranca")({ app, db, exigeLogin, exigeAdmin, SISTEMAS, SLUG_RE, txt, local, chamar, somaMeses, mpApi, mpLigado, notifica });
 
   app.get("/api/sis/:sistema", exigeLogin, exigeAdmin, async (req, res) => {
     const s = sistema(req, res); if (!s) return;
