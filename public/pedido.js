@@ -198,7 +198,7 @@ async function carrega(){
       const st=i<atual?"feito":i===atual?"agora":"depois";
       return `<li class="${st}"><div class="cab"><span class="n">${i<atual?"✓":i+1}</span><div><b>${esc(t)}</b>${st==="feito"?`<small>${esc(feito)}</small>`:""}</div></div>${st==="agora"?`<div class="corpo">${corpo[k]}</div>`:""}</li>`}).join("")}</ol>`}
     ${recusado?"":pagoHtml(d)}
-    <div class="resumo"><div><span>Total</span><b>${brl(d.total)}</b></div><div><span>Pago</span><b>${brl(Math.max(0,d.total-d.receber))}</b></div><div class="${d.receber<=0.004?"quit":""}"><span>Falta</span><b>${d.receber<=0.004?"Quitado ✓":brl(et==="entregue"?0:d.receber)}</b></div></div>
+    <div class="resumo"><div><span>Total</span><b>${brl(d.total)}</b></div><div><span>Pago</span><b>${brl(Math.max(0,d.total-d.receber))}</b></div><div class="${d.receber<=0.004?"quit":""}"><span>Falta</span><b>${d.receber<=0.004?"Quitado ✓":brl(et==="entregue"?d.emAberto||0:d.receber)}</b></div></div>
     <footer class="rodape">
       <div class="loja">${esc(L.nome)}${L.whatsappTxt?` · WhatsApp ${esc(L.whatsappTxt)}`:""}${L.site?` · ${esc(L.site)}`:""}</div>
       ${wa(`Olá! Sobre o meu pedido #${d.numero}:`)?`<a href="${esc(wa(`Olá! Sobre o meu pedido #${d.numero}:`))}" target="_blank" rel="noopener">Dúvidas? Fale com a loja</a>`:""}

@@ -841,12 +841,27 @@ async function executaPasso(p,b){
   }
   return mudaStatus(p,px[1]);
 }
+// Entregar com valor em aberto: pergunta se o restante foi recebido. Devolve true (recebi), false (fica pendente) ou null (desistiu).
+function perguntaRestante(p,v){
+  return new Promise(ok=>{
+    const dlg=document.createElement("dialog"); dlg.className="pres"; dlg.style.maxWidth="420px"; let resp=null;
+    dlg.innerHTML=`<div class="pres-cab"><div><small>Pedido</small><b>#${p.numero}</b></div><div class="pres-cli"><b>${esc(p.cliente)}</b></div></div>
+      <div class="pres-corpo stack"><h3 style="margin:0">Faltam ${brl(v)}. O cliente já pagou?</h3><p class="note" style="margin:0">Se ainda não pagou, a venda fica em Pagamentos pendentes, na tela Hoje, até você marcar como paga.</p>
+      <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" data-rr="sim">Recebi ${brl(v)}</button><button class="btn" type="button" data-rr="nao">Ainda não pagou</button><button class="btn ghost" type="button" data-rr="">Cancelar</button></div></div>`;
+    dlg.addEventListener("click",e=>{ const b=e.target.closest("[data-rr]"); if(!b) return; resp=b.dataset.rr==="sim"?true:b.dataset.rr==="nao"?false:null; dlg.close() });
+    dlg.addEventListener("close",()=>{ dlg.remove(); ok(resp) });
+    document.body.appendChild(dlg); dlg.showModal();
+  });
+}
 async function mudaStatus(p,novo){
+  let recebido;
+  if(novo==="entregue"&&p.status!=="entregue"&&!["pagamento","arte"].includes(etapaPed(p))){ const falta=totPed(p).receber;
+    if(falta>0.004){ recebido=await perguntaRestante(p,falta); if(recebido===null){ renderPedidos(); return } } }
   try{
     const g=["aprovado","imprimindo"].includes(p.status)&&["pronto","entregue"].includes(novo)?agenda().res.get(p.id):null; // horas vão para a impressora da fila
-    const r=await api("POST","/api/pedidos/"+encodeURIComponent(p.id)+"/status",{status:novo,impressora:g?.imp||""});
+    const r=await api("POST","/api/pedidos/"+encodeURIComponent(p.id)+"/status",{status:novo,impressora:g?.imp||"",...(recebido!==undefined?{recebido}:{})});
     const i=pedidos.findIndex(x=>x.id===p.id); if(i>=0) pedidos[i]=r.pedido;
-    toast(novo==="entregue"?"Pedido entregue. Venda lançada no Financeiro":`Pedido #${p.numero}: ${ST[novo]}`);
+    toast(novo==="entregue"?(r.pedido.emAberto>0?"Pedido entregue. Falta receber":"Pedido entregue. Venda lançada no Financeiro"):`Pedido #${p.numero}: ${ST[novo]}`);
     for(const a of r.avisos||[]) setTimeout(()=>toast(a),2700);
     renderPedidos(); renderFila(); if(novo==="pronto"&&tab==="fila") carregaImpressoes();
     if(novo==="entregue"||novo==="pronto"){ if(r.pedido.itens.some(i=>i.doEstoque)) carregaDados(); if(tab==="estoque") carregaRolos() }
@@ -1018,7 +1033,7 @@ function abreResumo(p,criado){
       <div class="pres-val">
         <div><span>Total</span><b class="num">${brl(t.total)}</b></div>
         <div class="${pago>0?"ok":""}"><span>Pago</span><b class="num">${brl(Math.min(pago,t.total))}</b></div>
-        <div class="${t.receber>0.004&&!fim?"falta":""}"><span>Falta</span><b class="num">${brl(e==="entregue"?0:t.receber)}</b></div>
+        <div class="${(e==="entregue"?num(p.emAberto):t.receber)>0.004&&!fim?"falta":""}"><span>Falta</span><b class="num">${brl(e==="entregue"?num(p.emAberto):t.receber)}</b></div>
       </div>
       ${pago>0&&!fim?`<div class="pagotx">✓ ${t.receber<=0.004?"Pagamento confirmado":`Entrada de ${brl(pago)} confirmada`}${formaPag(p)?` · ${formaPag(p)}`:""}</div>`:""}
       ${taxaMP(p)>0?`<div class="pcat">Taxa do Mercado Pago: ${brl(taxaMP(p))} (já descontada no lucro)</div>`:""}

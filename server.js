@@ -211,6 +211,9 @@ app.post("/api/minha-senha", exigeLogin, (req, res) => {
 });
 
 // ---------- usuários (admin) ----------
+function encerraSessoes(uid, menos) {
+  for (const s of db.prepare("SELECT sid, sess FROM sessoes").all()) { try { if (JSON.parse(s.sess).uid === uid && s.sid !== menos) db.prepare("DELETE FROM sessoes WHERE sid = ?").run(s.sid); } catch {} }
+}
 app.get("/api/usuarios", exigeLogin, exigeAdmin, (req, res) => {
   res.json(db.prepare("SELECT id, usuario, nome, papel, criado_em, ultimo_login FROM usuarios ORDER BY nome COLLATE NOCASE").all());
 });
@@ -243,6 +246,9 @@ app.patch("/api/usuarios/:id", exigeLogin, exigeAdmin, (req, res) => {
   if (senha !== undefined) {
     if (!validaSenha(senha)) return res.status(400).json({ erro: "A senha deve ter pelo menos 8 caracteres." });
     db.prepare("UPDATE usuarios SET senha_hash = ? WHERE id = ?").run(bcrypt.hashSync(senha, 12), id);
+    // senha trocada pelo administrador: derruba quem estava logado com a antiga (menos esta sessão) e os avisos nos aparelhos dele
+    encerraSessoes(id, req.sessionID);
+    if (id !== req.usuario.id) db.prepare("DELETE FROM push_subs WHERE CAST(usuario_id AS INTEGER) = ?").run(id);
   }
   res.json(qUsuarioPorId.get(id));
 });
@@ -252,7 +258,8 @@ app.delete("/api/usuarios/:id", exigeLogin, exigeAdmin, (req, res) => {
   const alvo = qUsuarioPorId.get(id);
   if (!alvo) return res.status(404).json({ erro: "Usuário não encontrado." });
   db.prepare("DELETE FROM usuarios WHERE id = ?").run(id);
-  for (const s of db.prepare("SELECT sid, sess FROM sessoes").all()) { try { if (JSON.parse(s.sess).uid === id) db.prepare("DELETE FROM sessoes WHERE sid = ?").run(s.sid); } catch {} }
+  encerraSessoes(id);
+  db.prepare("DELETE FROM push_subs WHERE CAST(usuario_id AS INTEGER) = ?").run(id);
   res.json({ ok: true });
 });
 
@@ -298,11 +305,9 @@ function limpaProduto(b) {
 }
 const FOTOS_EXTRA_MAX = 7; // + a foto principal = 8 por produto
 const fotosDoProduto = d => { try { const p = typeof d === "string" ? JSON.parse(d) : d; return [p.fotoId, ...(p.fotosExtra || [])].filter(Boolean); } catch (e) { return []; } };
-// apaga só se nenhum outro produto usa a foto
-function apagaFotoSolta(nome, menosId) {
-  if (!nome || !FOTO_RE.test(nome)) return;
-  if (db.prepare("SELECT 1 FROM produtos WHERE id != ? AND (foto = ? OR dados LIKE ?)").get(menosId, nome, "%" + nome + "%")) return;
-  apagaFoto(nome);
+// apaga só se a foto não é usada em mais nada (outro produto, proposta, arte, banner, página de links…)
+function apagaFotoSolta(nome) {
+  if (nome && FOTO_RE.test(nome) && !fotosUsadas().has(nome)) apagaFoto(nome);
 }
 function apagaFoto(nome) {
   if (nome && FOTO_RE.test(nome)) fs.promises.unlink(path.join(FOTOS_DIR, nome)).catch(() => {});
@@ -329,14 +334,14 @@ app.put("/api/produtos/:id", exigeLogin, exigeEdicao, (req, res) => {
   db.prepare("UPDATE produtos SET dados = ?, foto = ?, atualizado_em = datetime('now'), atualizado_por = ? WHERE id = ?")
     .run(JSON.stringify(p), p.fotoId || null, req.usuario.id, req.params.id);
   const ficam = new Set(fotosDoProduto(p));
-  for (const f of new Set([atual.foto, ...fotosDoProduto(atual.dados)])) if (f && !ficam.has(f)) apagaFotoSolta(f, req.params.id);
+  for (const f of new Set([atual.foto, ...fotosDoProduto(atual.dados)])) if (f && !ficam.has(f)) apagaFotoSolta(f);
   res.json({ ...p, id: req.params.id });
 });
 app.delete("/api/produtos/:id", exigeLogin, exigeEdicao, (req, res) => {
   const atual = db.prepare("SELECT foto, dados FROM produtos WHERE id = ?").get(req.params.id);
   if (!atual) return res.status(404).json({ erro: "Produto não encontrado." });
   db.prepare("DELETE FROM produtos WHERE id = ?").run(req.params.id);
-  for (const f of new Set([atual.foto, ...fotosDoProduto(atual.dados)])) apagaFotoSolta(f, req.params.id);
+  for (const f of new Set([atual.foto, ...fotosDoProduto(atual.dados)])) apagaFotoSolta(f);
   res.json({ ok: true });
 });
 
@@ -344,6 +349,8 @@ app.delete("/api/produtos/:id", exigeLogin, exigeEdicao, (req, res) => {
 const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MES_RE = /^\d{4}-\d{2}$/;
 const n = v => { const x = Number(v); return Number.isFinite(x) ? Math.round(x * 100) / 100 : 0; };
+// texto que começa com = + - @ vira fórmula no Excel; o apóstrofo na frente faz ele ficar como texto (telefone passa como está)
+const semFormula = v => { const s = String(v ?? ""); return /^[=+\-@\t\r]/.test(s) && !/^\+?[\d ()-]+$/.test(s) ? "'" + s : s; };
 const txt = (v, max = 200) => String(v ?? "").trim().slice(0, max);
 function intervaloMes(mes) {
   const [a, m] = mes.split("-").map(Number);
@@ -471,7 +478,7 @@ app.get("/api/financeiro/csv", exigeLogin, (req, res) => {
     const val = l.tipo === "entrada" ? l.valor : -l.valor;
     linhas.push([l.data, l.tipo === "entrada" ? "Receita" : "Despesa", l.descricao, l.categoria, "", "", "", "", val, "", "", "", l.status]);
   }
-  const fmt = x => typeof x === "number" ? String(Math.round(x * 100) / 100).replace(".", ",") : `"${String(x ?? "").replace(/"/g, '""')}"`;
+  const fmt = x => typeof x === "number" ? String(Math.round(x * 100) / 100).replace(".", ",") : `"${semFormula(x).replace(/"/g, '""')}"`;
   res.set("Content-Type", "text/csv; charset=utf-8");
   res.set("Content-Disposition", `attachment; filename="financeiro-${mes}.csv"`);
   res.send("﻿" + linhas.map(l => l.map(fmt).join(";")).join("\r\n"));
@@ -500,8 +507,7 @@ app.get("/fotos/:nome", exigeLogin, (req, res) => {
   res.sendFile(path.join(FOTOS_DIR, req.params.nome), err => { if (err && !res.headersSent) res.status(404).end(); });
 });
 app.delete("/api/fotos/:nome", exigeLogin, exigeEdicao, (req, res) => {
-  const usada = FOTO_RE.test(req.params.nome) && db.prepare("SELECT 1 FROM produtos WHERE foto = ? OR dados LIKE ?").get(req.params.nome, "%" + req.params.nome + "%");
-  if (!usada) apagaFoto(req.params.nome);
+  apagaFotoSolta(req.params.nome);
   res.json({ ok: true });
 });
 
@@ -589,8 +595,8 @@ app.get("/api/modelo-imagem", exigeLogin, exigeEdicao, limiteModelo, async (req,
   } catch (e) { res.status(e.grande ? 413 : 502).end(); }
 });
 
-// Remove fotos enviadas que nunca foram salvas em um produto (mais de 1 dia)
-function limpaFotosOrfas() {
+// Todas as fotos em uso no sistema
+function fotosUsadas() {
   const usadas = new Set(db.prepare("SELECT foto FROM produtos WHERE foto IS NOT NULL").all().map(r => r.foto));
   for (const r of db.prepare("SELECT dados FROM produtos WHERE dados LIKE '%fotosExtra%'").all()) for (const f of fotosDoProduto(r.dados)) usadas.add(f);
   for (const r of db.prepare("SELECT dados FROM pedidos WHERE dados LIKE '%\"proposta\"%'").all())
@@ -603,6 +609,11 @@ function limpaFotosOrfas() {
   try { for (const r of db.prepare("SELECT dados FROM lk_paginas UNION ALL SELECT dados FROM lk_qr").all()) for (const m of r.dados.matchAll(/[a-f0-9]{32}\.(?:jpg|png|webp|gif)/g)) usadas.add(m[0]); } catch (e) {} // fotos das páginas de links
   const L0 = lojaConfig(); if (L0.logo) usadas.add(L0.logo);
   for (const b of bannersLoja(L0)) { usadas.add(b.foto); if (b.cel) usadas.add(b.cel); }
+  return usadas;
+}
+// Remove fotos enviadas que nunca foram usadas (mais de 1 dia)
+function limpaFotosOrfas() {
+  const usadas = fotosUsadas();
   for (const f of fs.readdirSync(FOTOS_DIR)) {
     if (!FOTO_RE.test(f) || usadas.has(f)) continue;
     const st = fs.statSync(path.join(FOTOS_DIR, f));
@@ -834,7 +845,9 @@ function sincronizaSinal(pedidoId, uid) {
     }
   }
 }
-function linhaPedido(r) { const d = JSON.parse(r.dados); return { ...d, etapa: etapaDe(r.status, d), precisaArte: precisaArte(d), id: r.id, numero: r.numero, status: r.status, prazo: r.prazo, token: r.token || null, curto: r.token ? codigoCurto(r.token) : null, criadoEm: r.criado_em, atualizadoEm: r.atualizado_em }; }
+// quanto falta receber de um pedido já entregue (vendas dele ainda pendentes)
+const emAbertoDe = r => r.status !== "entregue" ? 0 : n(Math.max(0, db.prepare("SELECT COALESCE(SUM(quantidade*preco_unit - adiantado),0) t FROM vendas WHERE pedido_id = ? AND status = 'pendente'").get(r.id).t));
+function linhaPedido(r) { const d = JSON.parse(r.dados); return { ...d, emAberto: emAbertoDe(r), etapa: etapaDe(r.status, d), precisaArte: precisaArte(d), id: r.id, numero: r.numero, status: r.status, prazo: r.prazo, token: r.token || null, curto: r.token ? codigoCurto(r.token) : null, criadoEm: r.criado_em, atualizadoEm: r.atualizado_em }; }
 app.get("/api/pedidos", exigeLogin, (req, res) => {
   res.json(db.prepare("SELECT * FROM pedidos ORDER BY numero DESC LIMIT 1000").all().map(linhaPedido));
 });
@@ -906,6 +919,9 @@ app.post("/api/pedidos/:id/status", exigeLogin, exigeEdicao, (req, res) => {
       const bruto = p.itens.reduce((s, i) => s + i.quantidade * i.preco_unit, 0) || 1;
       const desconto = p.desconto || 0;
       // o que já entrou no caixa como sinal fica marcado na venda para não contar duas vezes
+      // falta receber e a loja não disse que recebeu na entrega: a venda fica pendente e aparece em Pagamentos pendentes
+      const falta = n(Math.max(0, totalPedido(p) - n(p.sinal))), emAberto = falta > 0.004 && req.body.recebido !== true;
+      if (emAberto) avisos.push(`Faltam ${brlS(falta)}: a venda ficou em Pagamentos pendentes, na tela Hoje.`);
       const sinalPago = sinalLancado(r.id); let sinalResto = sinalPago;
       p.itens.forEach((it, idx) => {
         const adiant = idx === p.itens.length - 1 ? n(sinalResto) : n(sinalPago * (it.quantidade * it.preco_unit) / bruto); sinalResto -= adiant;
@@ -913,9 +929,9 @@ app.post("/api/pedidos/:id/status", exigeLogin, exigeEdicao, (req, res) => {
         const precoLiq = it.quantidade > 0 ? (it.quantidade * it.preco_unit - desconto * parte) / it.quantidade : 0;
         const extraFrete = idx === 0 ? (p.freteCliente || 0) : 0; // frete cobrado do cliente entra na 1ª linha
         db.prepare(`INSERT INTO vendas (id, data, produto_id, descricao, quantidade, preco_unit, canal, taxas, frete, custo_unit, cliente, status, obs, criado_por, pedido_id, adiantado)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pago', ?, ?, ?, ?)`).run(
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
           crypto.randomUUID(), hoje, it.produto_id, it.descricao, it.quantidade, n(precoLiq + extraFrete / it.quantidade), p.canal,
-          n((p.taxas || 0) * parte), idx === 0 ? n(p.freteVoce || 0) : 0, it.custo_unit, p.cliente,
+          n((p.taxas || 0) * parte), idx === 0 ? n(p.freteVoce || 0) : 0, it.custo_unit, p.cliente, emAberto ? "pendente" : "pago",
           `Pedido #${r.numero}${adiant > 0 ? ` · ${brlS(adiant)} recebido antes como sinal` : ""}`, req.usuario.id, r.id, adiant);
       });
       if (!r.estoque_baixado) {
@@ -1582,12 +1598,18 @@ function kitsPublicos(prods) {
         itens: itens.map(i => ({ produto_id: i.produto_id, nome: i.p.nome, q: i.q })) };
     }).filter(Boolean);
 }
-// quantas vezes o cupom já foi usado (pedidos não cancelados), no total e por este WhatsApp
+// Pedido do catálogo que ninguém pagou só segura o cupom por um tempo: 2 h esperando o pagamento, 7 dias como orçamento.
+function cupomAbandonado(r, p) {
+  if (p.origem !== "catalogo" || n(p.sinal) > 0 || p.pagInformado) return false;
+  const horas = (Date.now() - Date.parse(r.criado_em.replace(" ", "T") + "Z")) / 3600000, et = etapaDe(r.status, p);
+  return et === "pagamento" ? horas > 2 : et === "orcamento" ? horas > 7 * 24 : false;
+}
+// quantas vezes o cupom já foi usado (pedidos não cancelados nem abandonados), no total e por este WhatsApp
 function usosCupom(cod, whats) {
   const w = String(whats || "").replace(/\D/g, "").slice(-11); let total = 0, doCliente = 0;
-  for (const r of db.prepare("SELECT status, dados FROM pedidos WHERE dados LIKE ?").all('%"cupom":"' + cod + '"%')) {
+  for (const r of db.prepare("SELECT status, dados, criado_em FROM pedidos WHERE dados LIKE ?").all('%"cupom":"' + cod + '"%')) {
     if (["cancelado", "recusado"].includes(r.status)) continue;
-    const d = JSON.parse(r.dados); if (d.cupom !== cod) continue;
+    const d = JSON.parse(r.dados); if (d.cupom !== cod || cupomAbandonado(r, d)) continue;
     total++; if (w.length >= 10 && String(d.whatsapp || "").replace(/\D/g, "").slice(-11) === w) doCliente++;
   }
   return { total, doCliente };
@@ -1726,6 +1748,7 @@ app.get("/api/cobrancas", exigeLogin, (req, res) => {
 
 // ---------- notificações no celular (Web Push) ----------
 db.exec("CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, dados TEXT NOT NULL, usuario_id TEXT, criado_em TEXT NOT NULL DEFAULT (datetime('now')))");
+db.exec("DELETE FROM push_subs WHERE CAST(usuario_id AS INTEGER) NOT IN (SELECT id FROM usuarios)"); // aparelhos de quem já foi excluído
 const PUSH_CONTATO = (process.env.PUBLIC_URL || "https://8ondigital.com.br").replace(/\/$/, "");
 function notifica(msg, usuarioId) {
   const subs = usuarioId ? db.prepare("SELECT endpoint, dados FROM push_subs WHERE usuario_id = ?").all(usuarioId) : db.prepare("SELECT endpoint, dados FROM push_subs").all();
@@ -1885,12 +1908,12 @@ app.get("/api/frete/simula", exigeLogin, async (req, res) => {
 
 // ---------- catálogo público (sem login) ----------
 const limitePublico = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false });
-// unidades vendidas por produto: vendas lançadas (inclui pedidos entregues) + pedidos aprovados ainda em andamento
+// unidades vendidas por produto: vendas lançadas (inclui pedidos entregues) + pedidos em andamento com a entrada paga
 function vendidosPorProduto() {
   const m = new Map(), soma = (id, q) => { if (id) m.set(String(id), (m.get(String(id)) || 0) + (Number(q) || 0)); };
   for (const v of db.prepare("SELECT produto_id, SUM(quantidade) q FROM vendas WHERE produto_id IS NOT NULL GROUP BY produto_id").all()) soma(v.produto_id, v.q);
-  for (const r of db.prepare("SELECT dados FROM pedidos WHERE status NOT IN ('orcamento','cancelado','recusado','entregue')").all()) {
-    try { for (const i of JSON.parse(r.dados).itens || []) { soma(i.produto_id, i.quantidade); for (const c of i.componentes || []) soma(c.produto_id, (Number(c.q) || 0) * (Number(i.quantidade) || 0)); } } catch (e) {}
+  for (const r of db.prepare("SELECT status, dados FROM pedidos WHERE status NOT IN ('orcamento','cancelado','recusado','entregue')").all()) {
+    try { const p = JSON.parse(r.dados); if (etapaDe(r.status, p) === "pagamento") continue; for (const i of p.itens || []) { soma(i.produto_id, i.quantidade); for (const c of i.componentes || []) soma(c.produto_id, (Number(c.q) || 0) * (Number(i.quantidade) || 0)); } } catch (e) {}
   }
   return m;
 }
@@ -2052,7 +2075,11 @@ function mpAplica(o) {
   const tipo = r.status === "cancelado" ? "pago-cancelado" : "pago"; // pedido cancelado: o dinheiro entra no caixa e o painel pede para devolver ou reabrir
   avisoPag(p, { tipo, valor: pago, forma });
   delete p.pagInformado;
-  db.transaction(() => { salvaDados(r.id, p); sincronizaSinal(r.id, null); })();
+  db.transaction(() => {
+    salvaDados(r.id, p); sincronizaSinal(r.id, null);
+    // o resto de um pedido entregue caiu agora: as vendas pendentes dele ficam pagas
+    if (r.status === "entregue" && n(p.sinal) + 0.004 >= totalPedido(p)) db.prepare("UPDATE vendas SET status = 'pago' WHERE pedido_id = ? AND status = 'pendente'").run(r.id);
+  })();
   mpTaxa(r.id, id, pago).catch(e => console.error("[mp] taxa", e.message));
   pushAviso(r.numero, r.id, { tipo, valor: pago, forma, cliente: txt(p.cliente, 60) });
   return true;
@@ -2363,7 +2390,7 @@ app.get("/api/publico/pedido/:token", limitePublico, async (req, res) => {
       const parcial = entradaDe({ ...p, pagarTudo: false }, total, L);
       return parcial > 0 && parcial < total - 0.004 ? { tudo: !!p.pagarTudo, total: n(total), parcial, pct: Math.round(parcial / total * 100) } : null;
     })(),
-    rastreio: p.rastreio || null, avaliacao: p.avaliacao ? { nota: p.avaliacao.nota, texto: p.avaliacao.texto } : null,
+    emAberto: emAbertoDe(r), rastreio: p.rastreio || null, avaliacao: p.avaliacao ? { nota: p.avaliacao.nota, texto: p.avaliacao.texto } : null,
     etapa: etapaDe(r.status, p), pagInformado: p.pagInformado || null, precisaArte: precisaArte(p),
     pagamentos: pagamentosDe(p).map(({ ref, ...x }) => x), comprovante: n(p.sinal) > 0 ? `/pedido/${r.token}/comprovante` : null,
     arte: p.artes && p.artes.length ? (a => ({ v: a.v, status: a.status, nota: a.nota || "", comentario: a.comentario || "", respondidoEm: a.respondidoEm || null, imagem: `/aprovacao/${r.token}/arte/${a.v}` }))(p.artes.at(-1)) : null,
@@ -2650,7 +2677,7 @@ app.get("/pedido/:token", limitePublico, (req, res) => {
 });
 
 // ---------- páginas de links e QR codes dinâmicos (módulo separado: paginas.js) ----------
-require("./paginas")({ app, db, exigeLogin, exigeEdicao, rateLimit, QRCode, FOTOS_DIR, FOTO_RE, pixPayload, origemUrl, path, lojaConfig,
+require("./paginas")({ app, db, exigeLogin, exigeEdicao, rateLimit, QRCode, FOTOS_DIR, FOTO_RE, pixPayload, semFormula, origemUrl, path, lojaConfig,
   produtosPublicos, linkProduto: (...a) => linkProduto(...a) });
 
 // ---------- sistemas vendidos pela 8ON (Urna CIPA e Canal de Denúncia): liberar clientes (módulo separado: sistemas.js) ----------

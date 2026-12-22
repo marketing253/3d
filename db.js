@@ -129,6 +129,7 @@ const colunasVendas = db.prepare("PRAGMA table_info(vendas)").all().map(c => c.n
 if (!colunasVendas.includes("pedido_id")) db.exec("ALTER TABLE vendas ADD COLUMN pedido_id TEXT");
 // parte da venda que já entrou no caixa antes, como sinal do pedido (não conta de novo como entrada)
 if (!colunasVendas.includes("adiantado")) db.exec("ALTER TABLE vendas ADD COLUMN adiantado REAL NOT NULL DEFAULT 0");
+db.exec("CREATE INDEX IF NOT EXISTS vendas_pedido ON vendas(pedido_id)");
 const colunasLanc = db.prepare("PRAGMA table_info(lancamentos)").all().map(c => c.name);
 if (!colunasLanc.includes("pedido_id")) db.exec("ALTER TABLE lancamentos ADD COLUMN pedido_id TEXT");
 

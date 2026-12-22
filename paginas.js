@@ -20,7 +20,7 @@ const fs = require("fs");
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,48}[a-z0-9])?$/;
 const RESERVADOS = new Set(["admin", "api", "novo", "nova", "editar", "q", "l", "p"]);
 
-module.exports = function instalar({ app, db, exigeLogin, exigeEdicao, rateLimit, QRCode, FOTOS_DIR, FOTO_RE, pixPayload, origemUrl, path, lojaConfig, produtosPublicos, linkProduto }) {
+module.exports = function instalar({ app, db, exigeLogin, exigeEdicao, rateLimit, QRCode, FOTOS_DIR, FOTO_RE, pixPayload, semFormula, origemUrl, path, lojaConfig, produtosPublicos, linkProduto }) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS lk_paginas (id TEXT PRIMARY KEY, slug TEXT UNIQUE NOT NULL, dados TEXT NOT NULL, criado_em TEXT NOT NULL DEFAULT (datetime('now')), atualizado_em TEXT NOT NULL DEFAULT (datetime('now')));
     CREATE TABLE IF NOT EXISTS lk_qr (id TEXT PRIMARY KEY, codigo TEXT UNIQUE NOT NULL, dados TEXT NOT NULL, criado_em TEXT NOT NULL DEFAULT (datetime('now')));
@@ -159,7 +159,7 @@ module.exports = function instalar({ app, db, exigeLogin, exigeEdicao, rateLimit
   app.put("/api/lk/contatos/:id", exigeLogin, exigeEdicao, (req, res) => { db.prepare("UPDATE lk_contatos SET lido = ? WHERE id = ?").run(req.body?.lido === false ? 0 : 1, req.params.id); res.json({ ok: true }); });
   app.delete("/api/lk/contatos/:id", exigeLogin, exigeEdicao, (req, res) => { db.prepare("DELETE FROM lk_contatos WHERE id = ?").run(req.params.id); res.json({ ok: true }); });
   app.get("/api/lk/contatos.csv", exigeLogin, (req, res) => {
-    const c = v => `"${String(v ?? "").replace(/"/g, '""')}"`, l = db.prepare("SELECT * FROM lk_contatos WHERE pagina_id = ? ORDER BY criado_em DESC").all(txt(req.query.pagina, 60)).map(linhaContato);
+    const c = v => `"${semFormula(v).replace(/"/g, '""')}"`, l = db.prepare("SELECT * FROM lk_contatos WHERE pagina_id = ? ORDER BY criado_em DESC").all(txt(req.query.pagina, 60)).map(linhaContato);
     const linhas = [["Data", "Nome", "WhatsApp", "E-mail", "Mensagem"].join(";"), ...l.map(x => [x.criadoEm, x.nome, x.whatsapp, x.email, x.mensagem].map(c).join(";"))];
     res.set({ "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": 'attachment; filename="contatos.csv"' }).send("\ufeff" + linhas.join("\r\n"));
   });
